@@ -25,6 +25,10 @@ interface TransactionRepository {
     suspend fun getUncategorized(accountId: Long): List<Transaction>
     /** Sets a transaction's category and (optionally backfills) its normalized merchant. */
     suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?)
+    /** All transactions across all accounts not yet marked as transfers, for transfer detection. */
+    suspend fun getAllNonTransfer(): List<Transaction>
+    /** Marks two transactions as a linked transfer pair (isTransfer=true, transferPairId cross-set). */
+    suspend fun linkTransfer(idA: Long, idB: Long)
 }
 
 interface ImportBatchRepository {
