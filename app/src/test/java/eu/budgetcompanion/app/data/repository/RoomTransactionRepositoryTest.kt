@@ -1,0 +1,175 @@
+package eu.budgetcompanion.app.data.repository
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertThat
+import eu.budgetcompanion.app.data.db.AppDatabase
+import eu.budgetcompanion.app.domain.model.Account
+import eu.budgetcompanion.app.domain.model.AccountType
+import eu.budgetcompanion.app.domain.model.Transaction
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class RoomTransactionRepositoryTest {
+
+    private lateinit var db: AppDatabase
+    private lateinit var repository: RoomTransactionRepository
+    private var accountId: Long = 0
+
+    @Before
+    fun setUp() = runTest {
+        db = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            AppDatabase::class.java,
+        ).allowMainThreadQueries().build()
+        repository = RoomTransactionRepository(db.transactionDao())
+        accountId = RoomAccountRepository(db.accountDao())
+            .upsert(Account(name = "Checking", type = AccountType.CHECKING))
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    @Test
+    fun insertThenGet_preservesAllFieldsIncludingSignedAmountAndNullables() = runTest {
+        val ids = repository.insertAll(
+            listOf(
+                Transaction(
+                    accountId = accountId,
+                    date = LocalDate.of(2026, 2, 15),
+                    amountCents = -12345,
+                    rawDescription = "GROCERY",
+                    normalizedMerchant = "Grocery",
+                    categoryId = 7L,
+                    isTransfer = true,
+                    transferPairId = 42L,
+                    sourceBatchId = 3L,
+                    dedupKey = "k1",
+                ),
+            ),
+        )
+
+        val loaded = repository.getByAccount(accountId)
+
+        assertThat(loaded).containsExactly(
+            Transaction(
+                id = ids.single(),
+                accountId = accountId,
+                date = LocalDate.of(2026, 2, 15),
+                amountCents = -12345,
+                rawDescription = "GROCERY",
+                normalizedMerchant = "Grocery",
+                categoryId = 7L,
+                isTransfer = true,
+                transferPairId = 42L,
+                sourceBatchId = 3L,
+                dedupKey = "k1",
+            ),
+        )
+    }
+
+    @Test
+    fun insert_preservesNullDefaultsAndPositiveAmount() = runTest {
+        repository.insertAll(
+            listOf(
+                Transaction(
+                    accountId = accountId,
+                    date = LocalDate.of(2026, 1, 1),
+                    amountCents = 5000,
+                    rawDescription = "SALARY",
+                    dedupKey = "k",
+                ),
+            ),
+        )
+
+        val loaded = repository.getByAccount(accountId).single()
+
+        assertThat(loaded.amountCents).isEqualTo(5000)
+        assertThat(loaded.normalizedMerchant).isNull()
+        assertThat(loaded.categoryId).isNull()
+        assertThat(loaded.transferPairId).isNull()
+        assertThat(loaded.sourceBatchId).isNull()
+        assertThat(loaded.isTransfer).isFalse()
+    }
+
+    @Test
+    fun insertAll_returnsGeneratedRowIds() = runTest {
+        val ids = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "a", dedupKey = "a"),
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 2), amountCents = 2, rawDescription = "b", dedupKey = "b"),
+            ),
+        )
+
+        assertThat(ids).hasSize(2)
+        assertThat(ids.toSet()).hasSize(2)
+    }
+
+    @Test
+    fun getByAccount_ordersByDateDesc() = runTest {
+        repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "old", dedupKey = "1"),
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 3, 1), amountCents = 2, rawDescription = "new", dedupKey = "2"),
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 2, 1), amountCents = 3, rawDescription = "mid", dedupKey = "3"),
+            ),
+        )
+
+        assertThat(repository.getByAccount(accountId).map { it.rawDescription })
+            .containsExactly("new", "mid", "old").inOrder()
+    }
+
+    @Test
+    fun getByAccount_filtersByAccount() = runTest {
+        val otherAccount = RoomAccountRepository(db.accountDao())
+            .upsert(Account(name = "Other", type = AccountType.CASH))
+        repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "mine", dedupKey = "1"),
+                Transaction(accountId = otherAccount, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "theirs", dedupKey = "2"),
+            ),
+        )
+
+        assertThat(repository.getByAccount(accountId).map { it.rawDescription })
+            .containsExactly("mine")
+    }
+
+    @Test
+    fun existingDedupKeys_returnsKeysForAccount() = runTest {
+        repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "a", dedupKey = "key-a"),
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 2), amountCents = 2, rawDescription = "b", dedupKey = "key-b"),
+            ),
+        )
+
+        assertThat(repository.existingDedupKeys(accountId)).containsExactly("key-a", "key-b")
+    }
+
+    @Test
+    fun existingDedupKeys_emptyWhenNone() = runTest {
+        assertThat(repository.existingDedupKeys(accountId)).isEmpty()
+    }
+
+    @Test
+    fun observeByAccount_emitsCurrentData() = runTest {
+        repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "x", dedupKey = "x"),
+            ),
+        )
+
+        val emitted = repository.observeByAccount(accountId).first()
+
+        assertThat(emitted.map { it.rawDescription }).containsExactly("x")
+    }
+}

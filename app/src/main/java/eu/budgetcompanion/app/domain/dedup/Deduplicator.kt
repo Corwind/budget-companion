@@ -20,8 +20,10 @@ interface Deduplicator {
     fun dedupKey(accountId: Long, transaction: ParsedTransaction): String
 
     /**
-     * Assigns keys to [parsed] and returns only the transactions that are neither already in
-     * [existingKeys] nor duplicated earlier within this same batch.
+     * Assigns keys to [parsed] and returns the transactions not already present in
+     * [existingKeys], preserving input order. Duplicates *within* [parsed] are kept: a
+     * statement file lists each real transaction once, so identical rows in one file are
+     * treated as distinct. Whole-file re-imports are caught earlier by [fileChecksum].
      */
     fun selectNew(
         accountId: Long,
