@@ -21,4 +21,10 @@ class RoomTransactionRepository(private val dao: TransactionDao) : TransactionRe
 
     override suspend fun existingDedupKeys(accountId: Long): Set<String> =
         dao.dedupKeys(accountId).toSet()
+
+    override suspend fun getUncategorized(accountId: Long): List<Transaction> =
+        dao.getUncategorized(accountId).map { it.toDomain() }
+
+    override suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?) =
+        dao.updateCategorization(id, categoryId, normalizedMerchant)
 }

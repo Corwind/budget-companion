@@ -18,5 +18,9 @@ object DatabaseProvider {
     ): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
             .apply { openHelperFactory?.let { openHelperFactory(it) } }
+            // Pre-release: no shipped databases to preserve, so a schema bump wipes and rebuilds
+            // rather than requiring hand-written migrations. Replace with real migrations before
+            // the first release.
+            .fallbackToDestructiveMigration()
             .build()
 }

@@ -34,6 +34,54 @@ interface TransactionDao {
 
     @Query("SELECT dedupKey FROM transactions WHERE accountId = :accountId")
     suspend fun dedupKeys(accountId: Long): List<String>
+
+    @Query(
+        "SELECT * FROM transactions WHERE accountId = :accountId AND categoryId IS NULL " +
+            "ORDER BY dateEpochDay DESC, id DESC",
+    )
+    suspend fun getUncategorized(accountId: Long): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET categoryId = :categoryId, normalizedMerchant = :normalizedMerchant WHERE id = :id")
+    suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?)
+}
+
+@Dao
+interface CategoryDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(category: CategoryEntity): Long
+
+    @Query("SELECT * FROM categories WHERE id = :id")
+    suspend fun getById(id: Long): CategoryEntity?
+
+    @Query("SELECT * FROM categories ORDER BY name")
+    suspend fun getAll(): List<CategoryEntity>
+
+    @Query("SELECT * FROM categories ORDER BY name")
+    fun observeAll(): Flow<List<CategoryEntity>>
+
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("SELECT COUNT(*) FROM categories")
+    suspend fun count(): Int
+}
+
+@Dao
+interface CategoryRuleDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rule: CategoryRuleEntity): Long
+
+    @Query("SELECT * FROM category_rules WHERE id = :id")
+    suspend fun getById(id: Long): CategoryRuleEntity?
+
+    @Query("SELECT * FROM category_rules WHERE enabled = 1 ORDER BY priority DESC, id ASC")
+    suspend fun getAllEnabledOrderedByPriority(): List<CategoryRuleEntity>
+
+    @Query("SELECT * FROM category_rules WHERE matcherType = 'MERCHANT' AND enabled = 1 AND pattern = :pattern LIMIT 1")
+    suspend fun findMerchantRule(pattern: String): CategoryRuleEntity?
+
+    @Query("DELETE FROM category_rules WHERE id = :id")
+    suspend fun delete(id: Long)
 }
 
 @Dao

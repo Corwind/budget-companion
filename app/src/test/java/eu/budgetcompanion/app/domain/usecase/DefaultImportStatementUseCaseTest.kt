@@ -1,85 +1,15 @@
 package eu.budgetcompanion.app.domain.usecase
 
 import com.google.common.truth.Truth.assertThat
-import eu.budgetcompanion.app.domain.dedup.Deduplicator
-import eu.budgetcompanion.app.domain.dedup.KeyedTransaction
 import eu.budgetcompanion.app.domain.model.AmountMode
 import eu.budgetcompanion.app.domain.model.BankProfile
-import eu.budgetcompanion.app.domain.model.ImportBatch
+import eu.budgetcompanion.app.domain.model.CategoryRule
+import eu.budgetcompanion.app.domain.model.MatcherType
 import eu.budgetcompanion.app.domain.model.ParseError
 import eu.budgetcompanion.app.domain.model.ParseResult
-import eu.budgetcompanion.app.domain.model.ParsedTransaction
-import eu.budgetcompanion.app.domain.model.Transaction
-import eu.budgetcompanion.app.domain.parser.StatementParser
-import eu.budgetcompanion.app.domain.repository.ImportBatchRepository
-import eu.budgetcompanion.app.domain.repository.TransactionRepository
 import java.time.LocalDate
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-
-private class FakeParser(private val result: ParseResult) : StatementParser {
-    var lastBytes: ByteArray? = null
-    var lastProfile: BankProfile? = null
-
-    override fun parse(bytes: ByteArray, profile: BankProfile): ParseResult {
-        lastBytes = bytes
-        lastProfile = profile
-        return result
-    }
-}
-
-private class FakeDeduplicator(
-    private val checksum: String = "checksum",
-) : Deduplicator {
-    override fun fileChecksum(bytes: ByteArray): String = checksum
-
-    override fun dedupKey(accountId: Long, transaction: ParsedTransaction): String =
-        "$accountId|${transaction.date}|${transaction.amountCents}|${transaction.rawDescription}"
-
-    override fun selectNew(
-        accountId: Long,
-        parsed: List<ParsedTransaction>,
-        existingKeys: Set<String>,
-    ): List<KeyedTransaction> =
-        parsed
-            .map { KeyedTransaction(it, dedupKey(accountId, it)) }
-            .filterNot { it.dedupKey in existingKeys }
-}
-
-private class FakeTransactionRepository(
-    private val existingKeys: Set<String> = emptySet(),
-) : TransactionRepository {
-    val inserted = mutableListOf<Transaction>()
-
-    override suspend fun insertAll(transactions: List<Transaction>): List<Long> {
-        inserted.addAll(transactions)
-        return transactions.indices.map { it.toLong() + 1 }
-    }
-
-    override suspend fun getByAccount(accountId: Long): List<Transaction> = emptyList()
-
-    override fun observeByAccount(accountId: Long): Flow<List<Transaction>> = flowOf(emptyList())
-
-    override suspend fun existingDedupKeys(accountId: Long): Set<String> = existingKeys
-}
-
-private class FakeImportBatchRepository(
-    private val existingChecksum: String? = null,
-    private val assignedId: Long = 42L,
-) : ImportBatchRepository {
-    val inserted = mutableListOf<ImportBatch>()
-
-    override suspend fun insert(batch: ImportBatch): Long {
-        inserted.add(batch)
-        return assignedId
-    }
-
-    override suspend fun existsByChecksum(checksum: String): Boolean = checksum == existingChecksum
-
-    override suspend fun getById(id: Long): ImportBatch? = inserted.firstOrNull { it.id == id }
-}
 
 private val PROFILE = BankProfile(
     id = 7L,
@@ -93,9 +23,6 @@ private val PROFILE = BankProfile(
     amountColumn = 2,
 )
 
-private fun tx(day: Int, amount: Long, desc: String) =
-    ParsedTransaction(LocalDate.of(2026, 1, day), amount, desc)
-
 private fun request(
     accountId: Long = 1L,
     fileName: String = "statement.csv",
@@ -107,12 +34,13 @@ class DefaultImportStatementUseCaseTest {
 
     @Test
     fun happyPath_persistsBatchAndTransactionsWithCounts() = runTest {
-        val parsed = listOf(tx(1, -100, "a"), tx(2, 250, "b"))
+        val parsed = listOf(parsedTx(1, -100, "a"), parsedTx(2, 250, "b"))
         val parser = FakeParser(ParseResult(parsed))
         val txRepo = FakeTransactionRepository()
         val batchRepo = FakeImportBatchRepository(assignedId = 99L)
         val useCase = DefaultImportStatementUseCase(
-            parser, FakeDeduplicator(), txRepo, batchRepo, now = { 1000L },
+            parser, FakeDeduplicator(), txRepo, batchRepo,
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), now = { 1000L },
         )
 
         val result = useCase.import(request(accountId = 5L)) as ImportResult.Success
@@ -142,11 +70,12 @@ class DefaultImportStatementUseCaseTest {
 
     @Test
     fun alreadyImported_whenChecksumExists_insertsNothing() = runTest {
-        val parser = FakeParser(ParseResult(listOf(tx(1, -100, "a"))))
+        val parser = FakeParser(ParseResult(listOf(parsedTx(1, -100, "a"))))
         val txRepo = FakeTransactionRepository()
         val batchRepo = FakeImportBatchRepository(existingChecksum = "checksum")
         val useCase = DefaultImportStatementUseCase(
             parser, FakeDeduplicator("checksum"), txRepo, batchRepo,
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(),
         )
 
         val result = useCase.import(request())
@@ -159,14 +88,16 @@ class DefaultImportStatementUseCaseTest {
 
     @Test
     fun duplicates_skippedViaExistingKeys_countedCorrectly() = runTest {
-        val dup = tx(1, -100, "a")
-        val fresh = tx(2, 250, "b")
+        val dup = parsedTx(1, -100, "a")
+        val fresh = parsedTx(2, 250, "b")
         val parser = FakeParser(ParseResult(listOf(dup, fresh)))
         val dedup = FakeDeduplicator()
         val existing = setOf(dedup.dedupKey(3L, dup))
         val txRepo = FakeTransactionRepository(existingKeys = existing)
         val batchRepo = FakeImportBatchRepository()
-        val useCase = DefaultImportStatementUseCase(parser, dedup, txRepo, batchRepo)
+        val useCase = DefaultImportStatementUseCase(
+            parser, dedup, txRepo, batchRepo, FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(),
+        )
 
         val result = useCase.import(request(accountId = 3L)) as ImportResult.Success
 
@@ -183,9 +114,10 @@ class DefaultImportStatementUseCaseTest {
             ParseError(3, "bad amount", "x;y;z"),
             ParseError(5, "bad date", "p;q;r"),
         )
-        val parser = FakeParser(ParseResult(listOf(tx(1, -100, "a")), errors))
+        val parser = FakeParser(ParseResult(listOf(parsedTx(1, -100, "a")), errors))
         val useCase = DefaultImportStatementUseCase(
             parser, FakeDeduplicator(), FakeTransactionRepository(), FakeImportBatchRepository(),
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(),
         )
 
         val result = useCase.import(request()) as ImportResult.Success
@@ -202,6 +134,9 @@ class DefaultImportStatementUseCaseTest {
             FakeDeduplicator(),
             FakeTransactionRepository(),
             batchRepo,
+            FakeNormalizer(),
+            FakeCategoryRuleEngine(),
+            FakeCategoryRuleRepository(),
             now = { 123456789L },
         )
 
@@ -218,6 +153,9 @@ class DefaultImportStatementUseCaseTest {
             FakeDeduplicator(),
             FakeTransactionRepository(),
             batchRepo,
+            FakeNormalizer(),
+            FakeCategoryRuleEngine(),
+            FakeCategoryRuleRepository(),
         )
 
         useCase.import(request(profile = PROFILE.copy(id = 0L)))
@@ -233,6 +171,9 @@ class DefaultImportStatementUseCaseTest {
             FakeDeduplicator(),
             FakeTransactionRepository(),
             batchRepo,
+            FakeNormalizer(),
+            FakeCategoryRuleEngine(),
+            FakeCategoryRuleRepository(),
         )
 
         useCase.import(request(profile = PROFILE.copy(id = 7L)))
@@ -246,6 +187,7 @@ class DefaultImportStatementUseCaseTest {
         val batchRepo = FakeImportBatchRepository()
         val useCase = DefaultImportStatementUseCase(
             FakeParser(ParseResult(emptyList())), FakeDeduplicator(), txRepo, batchRepo,
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(),
         )
 
         val result = useCase.import(request()) as ImportResult.Success
@@ -255,5 +197,72 @@ class DefaultImportStatementUseCaseTest {
         assertThat(result.parseErrors).isEmpty()
         assertThat(txRepo.inserted).isEmpty()
         assertThat(batchRepo.inserted.single().rowCount).isEqualTo(0)
+    }
+
+    @Test
+    fun matchedTransactions_getCategoryIdAndNormalizedMerchant() = runTest {
+        val parsed = listOf(parsedTx(1, -500, "coffee shop"), parsedTx(2, -200, "unknown vendor"))
+        val parser = FakeParser(ParseResult(parsed))
+        val txRepo = FakeTransactionRepository()
+        val batchRepo = FakeImportBatchRepository()
+        val normalizer = FakeNormalizer()
+        val rules = listOf(
+            CategoryRule(id = 1, matcherType = MatcherType.KEYWORD, pattern = "COFFEE", categoryId = 9L, priority = 1),
+        )
+        val ruleEngine = FakeCategoryRuleEngine(matches = mapOf("COFFEE SHOP" to 9L))
+        val ruleRepo = FakeCategoryRuleRepository(rules)
+        val useCase = DefaultImportStatementUseCase(
+            parser, FakeDeduplicator(), txRepo, batchRepo, normalizer, ruleEngine, ruleRepo,
+        )
+
+        useCase.import(request())
+
+        val matched = txRepo.inserted.first { it.rawDescription == "coffee shop" }
+        assertThat(matched.categoryId).isEqualTo(9L)
+        assertThat(matched.normalizedMerchant).isEqualTo("COFFEE SHOP")
+
+        val unmatched = txRepo.inserted.first { it.rawDescription == "unknown vendor" }
+        assertThat(unmatched.categoryId).isNull()
+        assertThat(unmatched.normalizedMerchant).isEqualTo("UNKNOWN VENDOR")
+
+        assertThat(ruleEngine.rulesSeen).isNotEmpty()
+        ruleEngine.rulesSeen.forEach { assertThat(it).isEqualTo(rules) }
+    }
+
+    @Test
+    fun unmatchedTransactions_persistWithNullCategoryButNormalizedMerchantSet() = runTest {
+        val parsed = listOf(parsedTx(1, -500, "random store"))
+        val parser = FakeParser(ParseResult(parsed))
+        val txRepo = FakeTransactionRepository()
+        val batchRepo = FakeImportBatchRepository()
+        val useCase = DefaultImportStatementUseCase(
+            parser, FakeDeduplicator(), txRepo, batchRepo,
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(),
+        )
+
+        useCase.import(request())
+
+        val inserted = txRepo.inserted.single()
+        assertThat(inserted.categoryId).isNull()
+        assertThat(inserted.normalizedMerchant).isEqualTo("RANDOM STORE")
+    }
+
+    @Test
+    fun rules_fetchedOnceFromRepository() = runTest {
+        val parsed = listOf(parsedTx(1, -100, "a"), parsedTx(2, -200, "b"))
+        val parser = FakeParser(ParseResult(parsed))
+        val ruleEngine = FakeCategoryRuleEngine()
+        val rules = listOf(
+            CategoryRule(id = 1, matcherType = MatcherType.KEYWORD, pattern = "X", categoryId = 1L, priority = 1),
+        )
+        val useCase = DefaultImportStatementUseCase(
+            parser, FakeDeduplicator(), FakeTransactionRepository(), FakeImportBatchRepository(),
+            FakeNormalizer(), ruleEngine, FakeCategoryRuleRepository(rules),
+        )
+
+        useCase.import(request())
+
+        assertThat(ruleEngine.rulesSeen).hasSize(2)
+        ruleEngine.rulesSeen.forEach { assertThat(it).isEqualTo(rules) }
     }
 }

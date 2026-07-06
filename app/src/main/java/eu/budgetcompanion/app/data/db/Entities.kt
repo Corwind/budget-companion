@@ -56,6 +56,27 @@ data class CategoryEntity(
 )
 
 @Entity(
+    tableName = "category_rules",
+    foreignKeys = [
+        ForeignKey(
+            entity = CategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("categoryId")],
+)
+data class CategoryRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val matcherType: String,
+    val pattern: String,
+    val categoryId: Long,
+    val priority: Int,
+    val enabled: Boolean,
+)
+
+@Entity(
     tableName = "import_batches",
     indices = [Index("checksum")],
 )
