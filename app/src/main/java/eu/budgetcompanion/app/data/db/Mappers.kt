@@ -5,8 +5,10 @@ import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.AmountMode
 import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.model.Category
+import eu.budgetcompanion.app.domain.model.CategoryRule
 import eu.budgetcompanion.app.domain.model.CategoryType
 import eu.budgetcompanion.app.domain.model.ImportBatch
+import eu.budgetcompanion.app.domain.model.MatcherType
 import eu.budgetcompanion.app.domain.model.Transaction
 import java.time.LocalDate
 
@@ -64,6 +66,24 @@ fun Category.toEntity(): CategoryEntity = CategoryEntity(
     name = name,
     type = type.name,
     parentId = parentId,
+)
+
+fun CategoryRuleEntity.toDomain(): CategoryRule = CategoryRule(
+    id = id,
+    matcherType = MatcherType.valueOf(matcherType),
+    pattern = pattern,
+    categoryId = categoryId,
+    priority = priority,
+    enabled = enabled,
+)
+
+fun CategoryRule.toEntity(): CategoryRuleEntity = CategoryRuleEntity(
+    id = id,
+    matcherType = matcherType.name,
+    pattern = pattern,
+    categoryId = categoryId,
+    priority = priority,
+    enabled = enabled,
 )
 
 fun ImportBatchEntity.toDomain(): ImportBatch = ImportBatch(
