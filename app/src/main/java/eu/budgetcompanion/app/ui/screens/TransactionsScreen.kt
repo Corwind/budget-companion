@@ -1,0 +1,121 @@
+package eu.budgetcompanion.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import eu.budgetcompanion.app.ui.format.formatCents
+import eu.budgetcompanion.app.ui.viewmodel.TransactionWithCategory
+import eu.budgetcompanion.app.ui.viewmodel.TransactionsViewModel
+
+@Composable
+fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Modifier) {
+    val state by viewModel.uiState.collectAsState()
+    var accountIdInput by remember { mutableStateOf("") }
+
+    Column(modifier = modifier.padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = accountIdInput,
+                onValueChange = { accountIdInput = it },
+                modifier = Modifier.weight(1f),
+                label = { Text("Account id") },
+            )
+            Button(
+                onClick = { viewModel.setAccount(accountIdInput.toLongOrNull()) },
+                modifier = Modifier.padding(start = 8.dp),
+            ) {
+                Text("Filter")
+            }
+        }
+        OutlinedButton(
+            onClick = {
+                accountIdInput = ""
+                viewModel.setAccount(null)
+            },
+            modifier = Modifier.padding(top = 8.dp),
+        ) {
+            Text("Global")
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(onClick = { viewModel.categorizeNow() }, enabled = state.accountId != null) {
+                Text("Categorize now")
+            }
+            Button(onClick = { viewModel.detectTransfersNow() }) {
+                Text("Detect transfers")
+            }
+        }
+
+        if (state.transactions.isEmpty()) {
+            Text("No transactions yet")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(state.transactions) { item ->
+                    TransactionRow(item)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionRow(item: TransactionWithCategory) {
+    val transaction = item.transaction
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = transaction.normalizedMerchant ?: transaction.rawDescription,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = formatCents(transaction.amountCents),
+                    color = if (transaction.amountCents < 0) MaterialTheme.colorScheme.error else Color(0xFF2E7D32),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(text = transaction.date.toString(), style = MaterialTheme.typography.bodySmall)
+                Text(text = item.categoryName, style = MaterialTheme.typography.bodySmall)
+            }
+            if (transaction.isTransfer) {
+                Text(
+                    text = "Transfer",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
