@@ -1,0 +1,24 @@
+package eu.budgetcompanion.app.data.repository
+
+import eu.budgetcompanion.app.data.db.TransactionDao
+import eu.budgetcompanion.app.data.db.toDomain
+import eu.budgetcompanion.app.data.db.toEntity
+import eu.budgetcompanion.app.domain.model.Transaction
+import eu.budgetcompanion.app.domain.repository.TransactionRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+class RoomTransactionRepository(private val dao: TransactionDao) : TransactionRepository {
+
+    override suspend fun insertAll(transactions: List<Transaction>): List<Long> =
+        dao.insertAll(transactions.map { it.toEntity() })
+
+    override suspend fun getByAccount(accountId: Long): List<Transaction> =
+        dao.getByAccount(accountId).map { it.toDomain() }
+
+    override fun observeByAccount(accountId: Long): Flow<List<Transaction>> =
+        dao.observeByAccount(accountId).map { list -> list.map { it.toDomain() } }
+
+    override suspend fun existingDedupKeys(accountId: Long): Set<String> =
+        dao.dedupKeys(accountId).toSet()
+}
