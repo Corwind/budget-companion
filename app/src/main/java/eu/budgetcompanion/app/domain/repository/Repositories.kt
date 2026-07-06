@@ -2,6 +2,8 @@ package eu.budgetcompanion.app.domain.repository
 
 import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.BankProfile
+import eu.budgetcompanion.app.domain.model.Category
+import eu.budgetcompanion.app.domain.model.CategoryRule
 import eu.budgetcompanion.app.domain.model.ImportBatch
 import eu.budgetcompanion.app.domain.model.Transaction
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +21,10 @@ interface TransactionRepository {
     fun observeByAccount(accountId: Long): Flow<List<Transaction>>
     /** All dedup keys already stored for an account, for per-transaction dedup. */
     suspend fun existingDedupKeys(accountId: Long): Set<String>
+    /** Transactions in an account that have no category yet, for on-demand categorization. */
+    suspend fun getUncategorized(accountId: Long): List<Transaction>
+    /** Sets a transaction's category and (optionally backfills) its normalized merchant. */
+    suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?)
 }
 
 interface ImportBatchRepository {
@@ -31,4 +37,23 @@ interface BankProfileRepository {
     suspend fun upsert(profile: BankProfile): Long
     suspend fun getById(id: Long): BankProfile?
     suspend fun getAll(): List<BankProfile>
+}
+
+interface CategoryRepository {
+    suspend fun upsert(category: Category): Long
+    suspend fun getById(id: Long): Category?
+    suspend fun getAll(): List<Category>
+    fun observeAll(): Flow<List<Category>>
+    suspend fun delete(id: Long)
+    suspend fun count(): Int
+}
+
+interface CategoryRuleRepository {
+    suspend fun upsert(rule: CategoryRule): Long
+    suspend fun getById(id: Long): CategoryRule?
+    /** All enabled rules, ordered highest-priority first (ties broken by id ascending). */
+    suspend fun getAllOrderedByPriority(): List<CategoryRule>
+    /** The enabled MERCHANT rule for an exact normalized-merchant pattern, if any. */
+    suspend fun findMerchantRule(pattern: String): CategoryRule?
+    suspend fun delete(id: Long)
 }
