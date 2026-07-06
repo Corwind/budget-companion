@@ -18,6 +18,7 @@ class DefaultImportStatementUseCase(
     private val normalizer: MerchantNormalizer,
     private val ruleEngine: CategoryRuleEngine,
     private val ruleRepository: CategoryRuleRepository,
+    private val detectTransfers: DetectTransfersUseCase,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ImportStatementUseCase {
 
@@ -58,6 +59,8 @@ class DefaultImportStatementUseCase(
             )
         }
         transactionRepository.insertAll(transactions)
+
+        detectTransfers.detectAndAutoLink()
 
         return ImportResult.Success(
             batchId = batchId,

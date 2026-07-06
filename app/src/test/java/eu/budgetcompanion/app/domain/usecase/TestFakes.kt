@@ -11,11 +11,13 @@ import eu.budgetcompanion.app.domain.model.ImportBatch
 import eu.budgetcompanion.app.domain.model.ParseResult
 import eu.budgetcompanion.app.domain.model.ParsedTransaction
 import eu.budgetcompanion.app.domain.model.Transaction
+import eu.budgetcompanion.app.domain.model.TransferDetectionResult
 import eu.budgetcompanion.app.domain.parser.StatementParser
 import eu.budgetcompanion.app.domain.repository.CategoryRepository
 import eu.budgetcompanion.app.domain.repository.CategoryRuleRepository
 import eu.budgetcompanion.app.domain.repository.ImportBatchRepository
 import eu.budgetcompanion.app.domain.repository.TransactionRepository
+import eu.budgetcompanion.app.domain.transfer.TransferDetector
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -104,9 +106,11 @@ internal class FakeCategoryRepository(
 internal class FakeTransactionRepository(
     private val uncategorized: List<Transaction> = emptyList(),
     private val existingKeys: Set<String> = emptySet(),
+    var nonTransfer: List<Transaction> = emptyList(),
 ) : TransactionRepository {
     val inserted = mutableListOf<Transaction>()
     val updates = mutableListOf<Triple<Long, Long?, String?>>()
+    val linkedPairs = mutableListOf<Pair<Long, Long>>()
 
     override suspend fun insertAll(transactions: List<Transaction>): List<Long> {
         inserted.addAll(transactions)
@@ -123,6 +127,12 @@ internal class FakeTransactionRepository(
 
     override suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?) {
         updates.add(Triple(id, categoryId, normalizedMerchant))
+    }
+
+    override suspend fun getAllNonTransfer(): List<Transaction> = nonTransfer
+
+    override suspend fun linkTransfer(idA: Long, idB: Long) {
+        linkedPairs.add(idA to idB)
     }
 }
 
@@ -169,6 +179,28 @@ internal class FakeDeduplicator(
         parsed
             .map { KeyedTransaction(it, dedupKey(accountId, it)) }
             .filterNot { it.dedupKey in existingKeys }
+}
+
+internal class FakeTransferDetector(
+    var result: TransferDetectionResult,
+) : TransferDetector {
+    val calls = mutableListOf<Pair<List<Transaction>, Int>>()
+
+    override fun detect(transactions: List<Transaction>, windowDays: Int): TransferDetectionResult {
+        calls.add(transactions to windowDays)
+        return result
+    }
+}
+
+internal class FakeDetectTransfersUseCase(
+    var result: TransferDetectionResult = TransferDetectionResult(emptyList(), emptyList()),
+) : DetectTransfersUseCase {
+    var calls: Int = 0
+
+    override suspend fun detectAndAutoLink(): TransferDetectionResult {
+        calls++
+        return result
+    }
 }
 
 internal fun tx(id: Long, desc: String) = Transaction(

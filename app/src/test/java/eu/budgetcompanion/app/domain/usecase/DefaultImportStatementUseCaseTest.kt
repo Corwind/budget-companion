@@ -40,7 +40,8 @@ class DefaultImportStatementUseCaseTest {
         val batchRepo = FakeImportBatchRepository(assignedId = 99L)
         val useCase = DefaultImportStatementUseCase(
             parser, FakeDeduplicator(), txRepo, batchRepo,
-            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), now = { 1000L },
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), FakeDetectTransfersUseCase(),
+            now = { 1000L },
         )
 
         val result = useCase.import(request(accountId = 5L)) as ImportResult.Success
@@ -69,13 +70,29 @@ class DefaultImportStatementUseCaseTest {
     }
 
     @Test
+    fun successfulImport_invokesTransferDetectionExactlyOnce() = runTest {
+        val parsed = listOf(parsedTx(1, -100, "a"), parsedTx(2, 250, "b"))
+        val parser = FakeParser(ParseResult(parsed))
+        val detectTransfers = FakeDetectTransfersUseCase()
+        val useCase = DefaultImportStatementUseCase(
+            parser, FakeDeduplicator(), FakeTransactionRepository(), FakeImportBatchRepository(),
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), detectTransfers,
+        )
+
+        useCase.import(request())
+
+        assertThat(detectTransfers.calls).isEqualTo(1)
+    }
+
+    @Test
     fun alreadyImported_whenChecksumExists_insertsNothing() = runTest {
         val parser = FakeParser(ParseResult(listOf(parsedTx(1, -100, "a"))))
         val txRepo = FakeTransactionRepository()
         val batchRepo = FakeImportBatchRepository(existingChecksum = "checksum")
+        val detectTransfers = FakeDetectTransfersUseCase()
         val useCase = DefaultImportStatementUseCase(
             parser, FakeDeduplicator("checksum"), txRepo, batchRepo,
-            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(),
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), detectTransfers,
         )
 
         val result = useCase.import(request())
@@ -84,6 +101,7 @@ class DefaultImportStatementUseCaseTest {
         assertThat(batchRepo.inserted).isEmpty()
         assertThat(txRepo.inserted).isEmpty()
         assertThat(parser.lastBytes).isNull()
+        assertThat(detectTransfers.calls).isEqualTo(0)
     }
 
     @Test
@@ -97,6 +115,7 @@ class DefaultImportStatementUseCaseTest {
         val batchRepo = FakeImportBatchRepository()
         val useCase = DefaultImportStatementUseCase(
             parser, dedup, txRepo, batchRepo, FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(),
+            FakeDetectTransfersUseCase(),
         )
 
         val result = useCase.import(request(accountId = 3L)) as ImportResult.Success
@@ -117,7 +136,7 @@ class DefaultImportStatementUseCaseTest {
         val parser = FakeParser(ParseResult(listOf(parsedTx(1, -100, "a")), errors))
         val useCase = DefaultImportStatementUseCase(
             parser, FakeDeduplicator(), FakeTransactionRepository(), FakeImportBatchRepository(),
-            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(),
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), FakeDetectTransfersUseCase(),
         )
 
         val result = useCase.import(request()) as ImportResult.Success
@@ -137,6 +156,7 @@ class DefaultImportStatementUseCaseTest {
             FakeNormalizer(),
             FakeCategoryRuleEngine(),
             FakeCategoryRuleRepository(),
+            FakeDetectTransfersUseCase(),
             now = { 123456789L },
         )
 
@@ -156,6 +176,7 @@ class DefaultImportStatementUseCaseTest {
             FakeNormalizer(),
             FakeCategoryRuleEngine(),
             FakeCategoryRuleRepository(),
+            FakeDetectTransfersUseCase(),
         )
 
         useCase.import(request(profile = PROFILE.copy(id = 0L)))
@@ -174,6 +195,7 @@ class DefaultImportStatementUseCaseTest {
             FakeNormalizer(),
             FakeCategoryRuleEngine(),
             FakeCategoryRuleRepository(),
+            FakeDetectTransfersUseCase(),
         )
 
         useCase.import(request(profile = PROFILE.copy(id = 7L)))
@@ -187,7 +209,7 @@ class DefaultImportStatementUseCaseTest {
         val batchRepo = FakeImportBatchRepository()
         val useCase = DefaultImportStatementUseCase(
             FakeParser(ParseResult(emptyList())), FakeDeduplicator(), txRepo, batchRepo,
-            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(),
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), FakeDetectTransfersUseCase(),
         )
 
         val result = useCase.import(request()) as ImportResult.Success
@@ -212,7 +234,7 @@ class DefaultImportStatementUseCaseTest {
         val ruleEngine = FakeCategoryRuleEngine(matches = mapOf("COFFEE SHOP" to 9L))
         val ruleRepo = FakeCategoryRuleRepository(rules)
         val useCase = DefaultImportStatementUseCase(
-            parser, FakeDeduplicator(), txRepo, batchRepo, normalizer, ruleEngine, ruleRepo,
+            parser, FakeDeduplicator(), txRepo, batchRepo, normalizer, ruleEngine, ruleRepo, FakeDetectTransfersUseCase(),
         )
 
         useCase.import(request())
@@ -237,7 +259,7 @@ class DefaultImportStatementUseCaseTest {
         val batchRepo = FakeImportBatchRepository()
         val useCase = DefaultImportStatementUseCase(
             parser, FakeDeduplicator(), txRepo, batchRepo,
-            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(),
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), FakeDetectTransfersUseCase(),
         )
 
         useCase.import(request())
@@ -257,7 +279,7 @@ class DefaultImportStatementUseCaseTest {
         )
         val useCase = DefaultImportStatementUseCase(
             parser, FakeDeduplicator(), FakeTransactionRepository(), FakeImportBatchRepository(),
-            FakeNormalizer(), ruleEngine, FakeCategoryRuleRepository(rules),
+            FakeNormalizer(), ruleEngine, FakeCategoryRuleRepository(rules), FakeDetectTransfersUseCase(),
         )
 
         useCase.import(request())
