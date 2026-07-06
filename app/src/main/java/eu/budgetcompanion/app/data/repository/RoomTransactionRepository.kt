@@ -27,4 +27,12 @@ class RoomTransactionRepository(private val dao: TransactionDao) : TransactionRe
 
     override suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?) =
         dao.updateCategorization(id, categoryId, normalizedMerchant)
+
+    override suspend fun getAllNonTransfer(): List<Transaction> =
+        dao.getAllNonTransfer().map { it.toDomain() }
+
+    override suspend fun linkTransfer(idA: Long, idB: Long) {
+        dao.setTransfer(idA, idB)
+        dao.setTransfer(idB, idA)
+    }
 }

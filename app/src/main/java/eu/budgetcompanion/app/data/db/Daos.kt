@@ -43,6 +43,12 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET categoryId = :categoryId, normalizedMerchant = :normalizedMerchant WHERE id = :id")
     suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?)
+
+    @Query("SELECT * FROM transactions WHERE isTransfer = 0 ORDER BY dateEpochDay, id")
+    suspend fun getAllNonTransfer(): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET isTransfer = 1, transferPairId = :pairId WHERE id = :id")
+    suspend fun setTransfer(id: Long, pairId: Long)
 }
 
 @Dao
