@@ -1,0 +1,37 @@
+package eu.budgetcompanion.app.di
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import eu.budgetcompanion.app.ui.viewmodel.AccountsViewModel
+import eu.budgetcompanion.app.ui.viewmodel.ImportViewModel
+import eu.budgetcompanion.app.ui.viewmodel.ReportsViewModel
+import eu.budgetcompanion.app.ui.viewmodel.TransactionsViewModel
+
+/** Builds view models from the app's [AppContainer], wiring their real dependencies. */
+class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.Factory {
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        val viewModel: ViewModel = when (modelClass) {
+            AccountsViewModel::class.java ->
+                AccountsViewModel(container.accountRepository)
+
+            TransactionsViewModel::class.java ->
+                TransactionsViewModel(
+                    container.transactionRepository,
+                    container.categoryRepository,
+                    container.categorizeTransactionsUseCase,
+                    container.detectTransfersUseCase,
+                )
+
+            ImportViewModel::class.java ->
+                ImportViewModel(container.bankProfileRepository, container.importStatementUseCase)
+
+            ReportsViewModel::class.java ->
+                ReportsViewModel(container.reporting)
+
+            else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+        }
+        return viewModel as T
+    }
+}
