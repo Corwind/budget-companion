@@ -1,20 +1,16 @@
 package eu.budgetcompanion.app
 
 import android.app.Application
-import eu.budgetcompanion.app.di.AppContainer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import eu.budgetcompanion.app.security.ProfileSession
+import eu.budgetcompanion.app.security.ProfileSessionFactory
+import eu.budgetcompanion.app.security.SecurityContainer
 
 class BudgetApplication : Application() {
 
-    val container by lazy { AppContainer(this) }
+    /** Pre-unlock graph (profiles registry + vault use-cases). Always available. */
+    val securityContainer by lazy { SecurityContainer(this) }
 
-    override fun onCreate() {
-        super.onCreate()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            container.seedDefaultsUseCase.seedIfEmpty()
-        }
-    }
+    /** Opens the encrypted database for [profileId] using [dek] and returns the unlocked session. */
+    suspend fun openSession(profileId: Long, dek: ByteArray): ProfileSession =
+        ProfileSessionFactory.open(this, profileId, dek)
 }
