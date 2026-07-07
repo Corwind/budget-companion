@@ -63,6 +63,9 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.vico.compose.m3)
     implementation(libs.bouncycastle)
+    implementation(libs.sqlcipher.android)
+    implementation(libs.androidx.sqlite)
+    implementation(libs.androidx.biometric)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

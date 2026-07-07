@@ -1,9 +1,8 @@
 package eu.budgetcompanion.app.di
 
-import android.content.Context
 import eu.budgetcompanion.app.data.categorize.DefaultCategoryRuleEngine
 import eu.budgetcompanion.app.data.categorize.DefaultMerchantNormalizer
-import eu.budgetcompanion.app.data.db.DatabaseProvider
+import eu.budgetcompanion.app.data.db.AppDatabase
 import eu.budgetcompanion.app.data.dedup.DefaultDeduplicator
 import eu.budgetcompanion.app.data.parser.CsvStatementParser
 import eu.budgetcompanion.app.data.report.DefaultReporting
@@ -40,13 +39,11 @@ import eu.budgetcompanion.app.domain.usecase.ImportStatementUseCase
 import eu.budgetcompanion.app.domain.usecase.SeedDefaultsUseCase
 
 /**
- * Manually-wired application dependency graph, built once from a [Context] and held by
- * [eu.budgetcompanion.app.BudgetApplication]. Every dependency is constructed lazily on first
- * access.
+ * Manually-wired per-profile dependency graph over an already-opened (and, in Phase 5, encrypted)
+ * [AppDatabase]. Built by a [eu.budgetcompanion.app.security.ProfileSession] after unlock; every
+ * dependency is constructed lazily. This layer is profile-agnostic — it never sees the DEK.
  */
-class AppContainer(context: Context) {
-
-    private val database by lazy { DatabaseProvider.build(context.applicationContext) }
+class AppContainer(private val database: AppDatabase) {
 
     val accountRepository: AccountRepository by lazy { RoomAccountRepository(database.accountDao()) }
     val transactionRepository: TransactionRepository by lazy { RoomTransactionRepository(database.transactionDao()) }
