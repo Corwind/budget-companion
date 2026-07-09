@@ -19,6 +19,14 @@ interface EnableBiometricUseCase {
 }
 
 /**
+ * Changes a profile's PIN: verifies [currentPin] (by unwrapping the DEK), then re-wraps the DEK
+ * under [newPin] with a fresh salt. Returns false if [currentPin] is wrong (nothing changes).
+ */
+interface ChangePinUseCase {
+    suspend fun changePin(profileId: Long, currentPin: CharArray, newPin: CharArray): Boolean
+}
+
+/**
  * Unlocks a profile via biometrics. Requires a prior successful BiometricPrompt (which releases the
  * Keystore key). Returns the DEK, or null if biometric unlock is unavailable/not enrolled.
  */

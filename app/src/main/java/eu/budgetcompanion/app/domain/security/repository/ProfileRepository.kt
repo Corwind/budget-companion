@@ -20,5 +20,8 @@ interface ProfileRepository {
     suspend fun recordFailedAttempt(id: Long, failedAttempts: Int, lockedUntilEpochMs: Long?)
     suspend fun resetFailedAttempts(id: Long)
     suspend fun setBiometricWrappedDek(id: Long, wrapped: WrappedKey?)
+    suspend fun updateName(id: Long, name: String)
+    /** Replaces the PIN-derived wrapping (new salt + re-wrapped DEK) and clears lockout state. */
+    suspend fun updatePinCredentials(id: Long, kdfSalt: ByteArray, pinWrappedDek: WrappedKey)
     suspend fun deleteProfile(id: Long)
 }

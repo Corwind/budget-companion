@@ -48,6 +48,12 @@ interface ProfileDao {
     @Query("UPDATE profiles SET biometricCiphertext = :ciphertext, biometricIv = :iv WHERE id = :id")
     suspend fun updateBiometric(id: Long, ciphertext: ByteArray?, iv: ByteArray?)
 
+    @Query("UPDATE profiles SET name = :name WHERE id = :id")
+    suspend fun updateName(id: Long, name: String)
+
+    @Query("UPDATE profiles SET kdfSalt = :kdfSalt, pinCiphertext = :pinCiphertext, pinIv = :pinIv, failedAttempts = 0, lockedUntilEpochMs = NULL WHERE id = :id")
+    suspend fun updatePinCredentials(id: Long, kdfSalt: ByteArray, pinCiphertext: ByteArray, pinIv: ByteArray)
+
     @Query("DELETE FROM profiles WHERE id = :id")
     suspend fun delete(id: Long)
 }
