@@ -9,8 +9,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,34 +31,52 @@ import eu.budgetcompanion.app.ui.format.formatCents
 import eu.budgetcompanion.app.ui.viewmodel.TransactionWithCategory
 import eu.budgetcompanion.app.ui.viewmodel.TransactionsViewModel
 
+private const val ALL_ACCOUNTS_OPTION = "All accounts"
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
-    var accountIdInput by remember { mutableStateOf("") }
+    var accountMenuExpanded by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = accountIdInput,
-                onValueChange = { accountIdInput = it },
-                modifier = Modifier.weight(1f),
-                label = { Text("Account id") },
-            )
-            Button(
-                onClick = { viewModel.setAccount(accountIdInput.toLongOrNull()) },
-                modifier = Modifier.padding(start = 8.dp),
-            ) {
-                Text("Filter")
-            }
-        }
-        OutlinedButton(
-            onClick = {
-                accountIdInput = ""
-                viewModel.setAccount(null)
-            },
-            modifier = Modifier.padding(top = 8.dp),
+        val selectedAccountName = state.accounts.firstOrNull { it.id == state.accountId }?.name
+            ?: ALL_ACCOUNTS_OPTION
+
+        ExposedDropdownMenuBox(
+            expanded = accountMenuExpanded,
+            onExpandedChange = { accountMenuExpanded = it },
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Global")
+            OutlinedTextField(
+                value = selectedAccountName,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Account") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountMenuExpanded) },
+                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+            )
+            ExposedDropdownMenu(
+                expanded = accountMenuExpanded,
+                onDismissRequest = { accountMenuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(ALL_ACCOUNTS_OPTION) },
+                    onClick = {
+                        viewModel.setAccount(null)
+                        accountMenuExpanded = false
+                    },
+                )
+                state.accounts.forEach { account ->
+                    DropdownMenuItem(
+                        text = { Text(account.name) },
+                        onClick = {
+                            viewModel.setAccount(account.id)
+                            accountMenuExpanded = false
+                        },
+                    )
+                }
+            }
         }
 
         Row(

@@ -23,6 +23,7 @@ class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.
                     container.categoryRepository,
                     container.categorizeTransactionsUseCase,
                     container.detectTransfersUseCase,
+                    container.accountRepository,
                 )
 
             ImportViewModel::class.java ->

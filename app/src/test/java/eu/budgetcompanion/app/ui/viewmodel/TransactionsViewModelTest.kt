@@ -1,16 +1,20 @@
 package eu.budgetcompanion.app.ui.viewmodel
 
 import com.google.common.truth.Truth.assertThat
+import eu.budgetcompanion.app.domain.model.Account
+import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.CategoryType
 import eu.budgetcompanion.app.domain.model.Transaction
 import eu.budgetcompanion.app.domain.model.TransferDetectionResult
+import eu.budgetcompanion.app.domain.repository.AccountRepository
 import eu.budgetcompanion.app.domain.repository.CategoryRepository
 import eu.budgetcompanion.app.domain.repository.TransactionRepository
 import eu.budgetcompanion.app.domain.usecase.CategorizeTransactionsUseCase
 import eu.budgetcompanion.app.domain.usecase.DetectTransfersUseCase
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -76,6 +80,17 @@ private class FakeDetectTransfersUseCase : DetectTransfersUseCase {
     }
 }
 
+private class TxFakeAccountRepository(initial: List<Account> = emptyList()) : AccountRepository {
+    private val accounts = MutableStateFlow(initial)
+    override suspend fun upsert(account: Account): Long {
+        accounts.value = accounts.value.filterNot { it.id == account.id } + account
+        return account.id
+    }
+    override suspend fun getById(id: Long): Account? = accounts.value.firstOrNull { it.id == id }
+    override suspend fun getAll(): List<Account> = accounts.value
+    override fun observeAll(): Flow<List<Account>> = accounts
+}
+
 class TransactionsViewModelTest {
 
     @get:Rule
@@ -88,7 +103,8 @@ class TransactionsViewModelTest {
         categoryRepository: FakeCategoryRepository = FakeCategoryRepository(listOf(groceries)),
         categorize: FakeCategorizeTransactionsUseCase = FakeCategorizeTransactionsUseCase(),
         detectTransfers: FakeDetectTransfersUseCase = FakeDetectTransfersUseCase(),
-    ) = TransactionsViewModel(transactionRepository, categoryRepository, categorize, detectTransfers)
+        accountRepository: TxFakeAccountRepository = TxFakeAccountRepository(),
+    ) = TransactionsViewModel(transactionRepository, categoryRepository, categorize, detectTransfers, accountRepository)
 
     @Test
     fun `initial state is global scope with no transactions`() = runTest {
@@ -154,6 +170,24 @@ class TransactionsViewModelTest {
         advanceUntilIdle()
 
         assertThat(categorize.calls).containsExactly(7L)
+        assertThat(viewModel.uiState.value.transactions).hasSize(1)
+    }
+
+    @Test
+    fun `uiState exposes accounts for name-based filtering`() = runTest {
+        val account = Account(id = 5L, name = "Checking", type = AccountType.CHECKING)
+        val repository = FakeTransactionRepository().apply {
+            byAccount = mapOf(5L to listOf(tx(id = 1L, accountId = 5L, categoryId = 1L)))
+        }
+        val viewModel = buildViewModel(transactionRepository = repository, accountRepository = TxFakeAccountRepository(listOf(account)))
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.accounts).containsExactly(account)
+
+        viewModel.setAccount(account.id)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.accountId).isEqualTo(5L)
         assertThat(viewModel.uiState.value.transactions).hasSize(1)
     }
 

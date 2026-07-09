@@ -27,10 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import eu.budgetcompanion.app.security.ProfileSession
 import eu.budgetcompanion.app.security.SecurityContainer
 import eu.budgetcompanion.app.ui.screens.AccountsScreen
@@ -68,6 +70,7 @@ fun BudgetApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val currentBaseRoute = currentRoute?.substringBefore('?')
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -77,9 +80,9 @@ fun BudgetApp(
         profileName = securityContainer.profileRepository.getProfile(session.profileId)?.name.orEmpty()
     }
 
-    val currentLabel = when (currentRoute) {
+    val currentLabel = when (currentBaseRoute) {
         SETTINGS_ROUTE -> SETTINGS_LABEL
-        else -> Destination.entries.firstOrNull { it.route == currentRoute }?.label.orEmpty()
+        else -> Destination.entries.firstOrNull { it.route == currentBaseRoute }?.label.orEmpty()
     }
 
     fun navigateTo(route: String) {
@@ -88,6 +91,11 @@ fun BudgetApp(
             launchSingleTop = true
             restoreState = true
         }
+        scope.launch { drawerState.close() }
+    }
+
+    fun navigateToTransactionsForAccount(accountId: Long) {
+        navController.navigate("transactions?accountId=$accountId")
         scope.launch { drawerState.close() }
     }
 
@@ -103,7 +111,7 @@ fun BudgetApp(
                 Destination.entries.forEach { destination ->
                     NavigationDrawerItem(
                         label = { Text(destination.label) },
-                        selected = currentRoute == destination.route,
+                        selected = currentBaseRoute == destination.route,
                         onClick = { navigateTo(destination.route) },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     )
@@ -111,7 +119,7 @@ fun BudgetApp(
                 HorizontalDivider()
                 NavigationDrawerItem(
                     label = { Text(SETTINGS_LABEL) },
-                    selected = currentRoute == SETTINGS_ROUTE,
+                    selected = currentBaseRoute == SETTINGS_ROUTE,
                     onClick = { navigateTo(SETTINGS_ROUTE) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
@@ -147,10 +155,21 @@ fun BudgetApp(
                     .padding(innerPadding),
             ) {
                 composable(Destination.ACCOUNTS.route) {
-                    AccountsScreen(viewModel = viewModel<AccountsViewModel>(factory = viewModelFactory))
+                    AccountsScreen(
+                        viewModel = viewModel<AccountsViewModel>(factory = viewModelFactory),
+                        onAccountClick = { accountId -> navigateToTransactionsForAccount(accountId) },
+                    )
                 }
-                composable(Destination.TRANSACTIONS.route) {
-                    TransactionsScreen(viewModel = viewModel<TransactionsViewModel>(factory = viewModelFactory))
+                composable(
+                    route = "transactions?accountId={accountId}",
+                    arguments = listOf(navArgument("accountId") { type = NavType.LongType; defaultValue = -1L }),
+                ) { backStackEntry ->
+                    val transactionsViewModel = viewModel<TransactionsViewModel>(factory = viewModelFactory)
+                    val accountId = backStackEntry.arguments?.getLong("accountId")?.takeIf { it >= 0 }
+                    LaunchedEffect(accountId) {
+                        if (accountId != null) transactionsViewModel.setAccount(accountId)
+                    }
+                    TransactionsScreen(viewModel = transactionsViewModel)
                 }
                 composable(Destination.IMPORT.route) {
                     ImportScreen(viewModel = viewModel<ImportViewModel>(factory = viewModelFactory))

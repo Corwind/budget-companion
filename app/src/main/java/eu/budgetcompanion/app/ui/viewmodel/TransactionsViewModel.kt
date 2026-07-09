@@ -2,7 +2,9 @@ package eu.budgetcompanion.app.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.Transaction
+import eu.budgetcompanion.app.domain.repository.AccountRepository
 import eu.budgetcompanion.app.domain.repository.CategoryRepository
 import eu.budgetcompanion.app.domain.repository.TransactionRepository
 import eu.budgetcompanion.app.domain.usecase.CategorizeTransactionsUseCase
@@ -21,6 +23,7 @@ data class TransactionWithCategory(
 
 data class TransactionsUiState(
     val accountId: Long? = null,
+    val accounts: List<Account> = emptyList(),
     val transactions: List<TransactionWithCategory> = emptyList(),
 )
 
@@ -29,6 +32,7 @@ class TransactionsViewModel(
     private val categoryRepository: CategoryRepository,
     private val categorizeTransactions: CategorizeTransactionsUseCase,
     private val detectTransfers: DetectTransfersUseCase,
+    private val accountRepository: AccountRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TransactionsUiState())
@@ -36,6 +40,11 @@ class TransactionsViewModel(
 
     init {
         refresh()
+        viewModelScope.launch {
+            accountRepository.observeAll().collect { accounts ->
+                _uiState.value = _uiState.value.copy(accounts = accounts)
+            }
+        }
     }
 
     fun setAccount(accountId: Long?) {
