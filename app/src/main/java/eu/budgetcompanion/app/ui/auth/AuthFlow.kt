@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -51,6 +52,7 @@ fun AuthFlow(app: BudgetApplication, onSessionReady: (ProfileSession) -> Unit) {
     val profiles by viewModel.profiles.collectAsState()
     var screen by remember { mutableStateOf<AuthScreen>(AuthScreen.Picker) }
 
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     when (val current = screen) {
         is AuthScreen.Picker -> ProfilePickerScreen(
             profiles = profiles,
@@ -82,6 +84,7 @@ fun AuthFlow(app: BudgetApplication, onSessionReady: (ProfileSession) -> Unit) {
             onSessionReady = onSessionReady,
             onBack = { screen = AuthScreen.Picker },
         )
+    }
     }
 }
 

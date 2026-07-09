@@ -8,6 +8,7 @@ import eu.budgetcompanion.app.data.db.AppDatabase
 import eu.budgetcompanion.app.data.dedup.DefaultDeduplicator
 import eu.budgetcompanion.app.data.parser.CsvStatementParser
 import eu.budgetcompanion.app.data.parser.DefaultCamt053Parser
+import eu.budgetcompanion.app.data.parser.DefaultStatementFormatDetector
 import eu.budgetcompanion.app.data.report.DefaultReporting
 import eu.budgetcompanion.app.data.repository.RoomAccountRepository
 import eu.budgetcompanion.app.data.repository.RoomBankProfileRepository
@@ -26,6 +27,7 @@ import eu.budgetcompanion.app.domain.categorize.CategoryRuleEngine
 import eu.budgetcompanion.app.domain.categorize.MerchantNormalizer
 import eu.budgetcompanion.app.domain.dedup.Deduplicator
 import eu.budgetcompanion.app.domain.parser.Camt053Parser
+import eu.budgetcompanion.app.domain.parser.StatementFormatDetector
 import eu.budgetcompanion.app.domain.parser.StatementParser
 import eu.budgetcompanion.app.domain.report.Reporting
 import eu.budgetcompanion.app.domain.repository.AccountRepository
@@ -64,6 +66,7 @@ class AppContainer(private val database: AppDatabase) {
 
     private val statementParser: StatementParser by lazy { CsvStatementParser() }
     private val camt053Parser: Camt053Parser by lazy { DefaultCamt053Parser() }
+    val statementFormatDetector: StatementFormatDetector by lazy { DefaultStatementFormatDetector() }
     private val deduplicator: Deduplicator by lazy { DefaultDeduplicator() }
     private val merchantNormalizer: MerchantNormalizer by lazy { DefaultMerchantNormalizer() }
     private val categoryRuleEngine: CategoryRuleEngine by lazy { DefaultCategoryRuleEngine() }

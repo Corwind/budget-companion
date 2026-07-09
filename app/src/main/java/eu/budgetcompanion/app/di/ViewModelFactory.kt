@@ -15,7 +15,7 @@ class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         val viewModel: ViewModel = when (modelClass) {
             AccountsViewModel::class.java ->
-                AccountsViewModel(container.accountRepository)
+                AccountsViewModel(container.accountRepository, container.bankProfileRepository)
 
             TransactionsViewModel::class.java ->
                 TransactionsViewModel(
@@ -26,7 +26,12 @@ class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.
                 )
 
             ImportViewModel::class.java ->
-                ImportViewModel(container.bankProfileRepository, container.importStatementUseCase)
+                ImportViewModel(
+                    container.accountRepository,
+                    container.bankProfileRepository,
+                    container.importStatementUseCase,
+                    container.statementFormatDetector,
+                )
 
             ReportsViewModel::class.java ->
                 ReportsViewModel(container.reporting)

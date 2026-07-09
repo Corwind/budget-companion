@@ -26,7 +26,14 @@ data class BackupData(
 }
 
 @Serializable
-data class BackupAccount(val id: Long, val name: String, val type: String, val currency: String)
+data class BackupAccount(
+    val id: Long,
+    val name: String,
+    val type: String,
+    val currency: String,
+    val bankProfileId: Long? = null,
+    val accountNumber: String? = null,
+)
 
 @Serializable
 data class BackupCategory(val id: Long, val name: String, val type: String, val parentId: Long?)

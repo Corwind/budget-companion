@@ -3,7 +3,9 @@ package eu.budgetcompanion.app.ui.viewmodel
 import com.google.common.truth.Truth.assertThat
 import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.AccountType
+import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.repository.AccountRepository
+import eu.budgetcompanion.app.domain.repository.BankProfileRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -33,6 +35,12 @@ private class FakeAccountRepository(
     override fun observeAll(): Flow<List<Account>> = accounts
 }
 
+private class FakeBankProfileRepository(private val profiles: List<BankProfile> = emptyList()) : BankProfileRepository {
+    override suspend fun upsert(profile: BankProfile): Long = profile.id
+    override suspend fun getById(id: Long): BankProfile? = profiles.firstOrNull { it.id == id }
+    override suspend fun getAll(): List<BankProfile> = profiles
+}
+
 class AccountsViewModelTest {
 
     @get:Rule
@@ -42,7 +50,7 @@ class AccountsViewModelTest {
     fun `initial state reflects observed accounts`() = runTest {
         val checking = Account(id = 1L, name = "Checking", type = AccountType.CHECKING)
         val repository = FakeAccountRepository(initial = listOf(checking))
-        val viewModel = AccountsViewModel(repository)
+        val viewModel = AccountsViewModel(repository, FakeBankProfileRepository())
 
         advanceUntilIdle()
 
@@ -52,7 +60,7 @@ class AccountsViewModelTest {
     @Test
     fun `empty repository yields empty accounts list`() = runTest {
         val repository = FakeAccountRepository()
-        val viewModel = AccountsViewModel(repository)
+        val viewModel = AccountsViewModel(repository, FakeBankProfileRepository())
 
         advanceUntilIdle()
 
@@ -62,17 +70,17 @@ class AccountsViewModelTest {
     @Test
     fun `addAccount upserts and updates state`() = runTest {
         val repository = FakeAccountRepository()
-        val viewModel = AccountsViewModel(repository)
+        val viewModel = AccountsViewModel(repository, FakeBankProfileRepository())
         advanceUntilIdle()
 
-        viewModel.addAccount("Savings", AccountType.SAVINGS)
+        viewModel.addAccount("Savings", AccountType.SAVINGS, bankProfileId = 7L, accountNumber = null)
         advanceUntilIdle()
 
         assertThat(repository.upserted).containsExactly(
-            Account(id = 1L, name = "Savings", type = AccountType.SAVINGS),
+            Account(id = 1L, name = "Savings", type = AccountType.SAVINGS, bankProfileId = 7L),
         )
         assertThat(viewModel.uiState.value.accounts).containsExactly(
-            Account(id = 1L, name = "Savings", type = AccountType.SAVINGS),
+            Account(id = 1L, name = "Savings", type = AccountType.SAVINGS, bankProfileId = 7L),
         )
     }
 }

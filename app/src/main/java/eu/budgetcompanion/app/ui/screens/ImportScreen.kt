@@ -9,15 +9,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,48 +28,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import eu.budgetcompanion.app.domain.model.Account
-import eu.budgetcompanion.app.domain.model.BankProfile
-import eu.budgetcompanion.app.ui.viewmodel.AccountsViewModel
 import eu.budgetcompanion.app.ui.viewmodel.ImportOutcome
 import eu.budgetcompanion.app.ui.viewmodel.ImportViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImportScreen(
-    importViewModel: ImportViewModel,
-    accountsViewModel: AccountsViewModel,
-    modifier: Modifier = Modifier,
-) {
-    val importState by importViewModel.uiState.collectAsState()
-    val accountsState by accountsViewModel.uiState.collectAsState()
+fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
+    val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
-    var selectedAccount by remember { mutableStateOf<Account?>(null) }
-    var selectedProfile by remember { mutableStateOf<BankProfile?>(null) }
-    var accountMenuExpanded by remember { mutableStateOf(false) }
-    var profileMenuExpanded by remember { mutableStateOf(false) }
-
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val account = selectedAccount
-        val profile = selectedProfile
-        if (uri != null && account != null && profile != null) {
+        if (uri != null) {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             if (bytes != null) {
-                val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "statement.csv"
-                importViewModel.import(account.id, fileName, bytes, profile.id)
-            }
-        }
-    }
-
-    // CAMT.053 is structured XML — only an account is needed, no bank profile.
-    val camtLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val account = selectedAccount
-        if (uri != null && account != null) {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            if (bytes != null) {
-                val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "statement.xml"
-                importViewModel.importCamt053(account.id, fileName, bytes)
+                val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "statement"
+                viewModel.analyze(fileName, bytes)
             }
         }
     }
@@ -75,108 +50,200 @@ fun ImportScreen(
     Column(modifier = modifier.fillMaxWidth().padding(16.dp)) {
         Text(text = "Import", style = MaterialTheme.typography.headlineSmall)
 
-        if (accountsState.accounts.isEmpty()) {
-            Text(text = "No accounts yet", modifier = Modifier.padding(top = 16.dp))
-            return@Column
-        }
-        if (importState.bankProfiles.isEmpty()) {
-            Text(text = "No bank profiles available", modifier = Modifier.padding(top = 16.dp))
+        if (state.accounts.isEmpty()) {
+            Text(text = "Create an account first", modifier = Modifier.padding(top = 16.dp))
             return@Column
         }
 
-        ExposedDropdownMenuBox(
-            expanded = accountMenuExpanded,
-            onExpandedChange = { accountMenuExpanded = it },
-            modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
-        ) {
-            OutlinedTextField(
-                value = selectedAccount?.name ?: "Select account",
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Account") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountMenuExpanded) },
-                modifier = Modifier.fillMaxWidth().menuAnchor(),
-            )
-            DropdownMenu(
-                expanded = accountMenuExpanded,
-                onDismissRequest = { accountMenuExpanded = false },
-            ) {
-                accountsState.accounts.forEach { account ->
-                    DropdownMenuItem(
-                        text = { Text(account.name) },
-                        onClick = {
-                            selectedAccount = account
-                            accountMenuExpanded = false
-                        },
+        val detected = state.detected
+        if (detected == null) {
+            Button(
+                onClick = {
+                    launcher.launch(
+                        arrayOf(
+                            "text/*",
+                            "text/csv",
+                            "text/xml",
+                            "application/xml",
+                            "application/octet-stream",
+                            "*/*",
+                        ),
                     )
+                },
+                modifier = Modifier.padding(top = 16.dp),
+            ) {
+                Text("Choose statement file")
+            }
+        } else {
+            var selectedAccountId by remember { mutableStateOf(detected.resolvedAccountId) }
+            var selectedProfileId by remember { mutableStateOf<Long?>(null) }
+            var accountMenuExpanded by remember { mutableStateOf(false) }
+            var profileMenuExpanded by remember { mutableStateOf(false) }
+
+            LaunchedEffect(detected) {
+                selectedAccountId = detected.resolvedAccountId
+                selectedProfileId = null
+            }
+
+            Card(modifier = Modifier.padding(top = 16.dp).fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(text = "Detected: ${detected.bankLabel}")
+
+                    if (detected.isRecognized) {
+                        if (detected.matchedByNumber) {
+                            Text(text = "Matched by account number")
+                        }
+
+                        val selectedAccountName =
+                            detected.candidateAccounts.firstOrNull { it.id == selectedAccountId }?.name
+                                ?: "Select account"
+
+                        ExposedDropdownMenuBox(
+                            expanded = accountMenuExpanded,
+                            onExpandedChange = { accountMenuExpanded = it },
+                            modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+                        ) {
+                            OutlinedTextField(
+                                value = selectedAccountName,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Account") },
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountMenuExpanded)
+                                },
+                                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                            )
+                            ExposedDropdownMenu(
+                                expanded = accountMenuExpanded,
+                                onDismissRequest = { accountMenuExpanded = false },
+                            ) {
+                                detected.candidateAccounts.forEach { account ->
+                                    DropdownMenuItem(
+                                        text = { Text(account.name) },
+                                        onClick = {
+                                            selectedAccountId = account.id
+                                            accountMenuExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = { selectedAccountId?.let { viewModel.confirmImport(it) } },
+                            enabled = selectedAccountId != null,
+                            modifier = Modifier.padding(top = 12.dp),
+                        ) {
+                            Text("Import")
+                        }
+                    } else {
+                        Text(
+                            text = "Couldn't recognize this file — choose a bank and account",
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+
+                        val selectedProfileName =
+                            state.bankProfiles.firstOrNull { it.id == selectedProfileId }?.bankName
+                                ?: "Select bank"
+
+                        ExposedDropdownMenuBox(
+                            expanded = profileMenuExpanded,
+                            onExpandedChange = { profileMenuExpanded = it },
+                            modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+                        ) {
+                            OutlinedTextField(
+                                value = selectedProfileName,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Bank") },
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = profileMenuExpanded)
+                                },
+                                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                            )
+                            ExposedDropdownMenu(
+                                expanded = profileMenuExpanded,
+                                onDismissRequest = { profileMenuExpanded = false },
+                            ) {
+                                state.bankProfiles.forEach { profile ->
+                                    DropdownMenuItem(
+                                        text = { Text(profile.bankName) },
+                                        onClick = {
+                                            selectedProfileId = profile.id
+                                            profileMenuExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        val selectedAccountName =
+                            detected.candidateAccounts.firstOrNull { it.id == selectedAccountId }?.name
+                                ?: "Select account"
+
+                        ExposedDropdownMenuBox(
+                            expanded = accountMenuExpanded,
+                            onExpandedChange = { accountMenuExpanded = it },
+                            modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+                        ) {
+                            OutlinedTextField(
+                                value = selectedAccountName,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Account") },
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountMenuExpanded)
+                                },
+                                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                            )
+                            ExposedDropdownMenu(
+                                expanded = accountMenuExpanded,
+                                onDismissRequest = { accountMenuExpanded = false },
+                            ) {
+                                state.accounts.forEach { account ->
+                                    DropdownMenuItem(
+                                        text = { Text(account.name) },
+                                        onClick = {
+                                            selectedAccountId = account.id
+                                            accountMenuExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                val accountId = selectedAccountId
+                                val profileId = selectedProfileId
+                                if (accountId != null && profileId != null) {
+                                    viewModel.import(accountId, detected.fileName, detected.bytes, profileId)
+                                }
+                            },
+                            enabled = selectedAccountId != null && selectedProfileId != null,
+                            modifier = Modifier.padding(top = 12.dp),
+                        ) {
+                            Text("Import")
+                        }
+                    }
+
+                    TextButton(
+                        onClick = { viewModel.clearDetection() },
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Text("Cancel")
+                    }
                 }
             }
         }
 
-        ExposedDropdownMenuBox(
-            expanded = profileMenuExpanded,
-            onExpandedChange = { profileMenuExpanded = it },
-            modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
-        ) {
-            OutlinedTextField(
-                value = selectedProfile?.bankName ?: "Select bank",
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Bank profile") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = profileMenuExpanded) },
-                modifier = Modifier.fillMaxWidth().menuAnchor(),
-            )
-            DropdownMenu(
-                expanded = profileMenuExpanded,
-                onDismissRequest = { profileMenuExpanded = false },
-            ) {
-                importState.bankProfiles.forEach { profile ->
-                    DropdownMenuItem(
-                        text = { Text(profile.bankName) },
-                        onClick = {
-                            selectedProfile = profile
-                            profileMenuExpanded = false
-                        },
-                    )
-                }
-            }
-        }
-
-        Button(
-            onClick = {
-                launcher.launch(
-                    arrayOf(
-                        "text/*",
-                        "text/csv",
-                        "text/comma-separated-values",
-                        "application/octet-stream",
-                    ),
-                )
-            },
-            enabled = selectedAccount != null && selectedProfile != null,
-            modifier = Modifier.padding(top = 16.dp),
-        ) {
-            Text("Choose CSV")
-        }
-
-        Button(
-            onClick = {
-                camtLauncher.launch(arrayOf("text/xml", "application/xml", "application/octet-stream", "*/*"))
-            },
-            enabled = selectedAccount != null,
-            modifier = Modifier.padding(top = 8.dp),
-        ) {
-            Text("Choose CAMT.053 (XML)")
-        }
-
-        importState.lastOutcome?.let { outcome ->
+        state.lastOutcome?.let { outcome ->
             Card(modifier = Modifier.padding(top = 16.dp).fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     when (outcome) {
                         is ImportOutcome.Success -> {
                             val result = outcome.result
-                            Text(text = "Imported ${result.importedCount} transactions")
-                            Text(text = "Duplicates skipped: ${result.duplicateCount}")
+                            Text(text = "Imported ${result.importedCount}, duplicates ${result.duplicateCount}")
                             if (result.parseErrors.isNotEmpty()) {
                                 Text(text = "Parse errors: ${result.parseErrors.size}")
                                 LazyColumn {
@@ -190,10 +257,10 @@ fun ImportScreen(
                             }
                         }
                         is ImportOutcome.AlreadyImported -> {
-                            Text(text = "This file was already imported")
+                            Text(text = "Already imported")
                         }
                         is ImportOutcome.Error -> {
-                            Text(text = "Import failed: ${outcome.message}")
+                            Text(text = outcome.message)
                         }
                     }
                 }

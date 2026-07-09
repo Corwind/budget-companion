@@ -6,6 +6,10 @@ data class Account(
     val name: String,
     val type: AccountType,
     val currency: String = "EUR",
+    /** The supported bank this account belongs to (a BankProfile id). Required at creation. */
+    val bankProfileId: Long? = null,
+    /** The bank's account number, if known — used to auto-detect the target account on import. */
+    val accountNumber: String? = null,
 )
 
 enum class AccountType {
