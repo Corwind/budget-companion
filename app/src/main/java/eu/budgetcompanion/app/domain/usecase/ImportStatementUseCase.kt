@@ -51,4 +51,10 @@ sealed interface ImportResult {
  */
 interface ImportStatementUseCase {
     suspend fun import(request: ImportRequest): ImportResult
+
+    /**
+     * Imports a CAMT.053 XML statement into [accountId]. Structured format, so no [BankProfile] is
+     * needed; runs the same dedup → categorize → transfer-detection pipeline as CSV import.
+     */
+    suspend fun importCamt053(accountId: Long, fileName: String, bytes: ByteArray): ImportResult
 }
