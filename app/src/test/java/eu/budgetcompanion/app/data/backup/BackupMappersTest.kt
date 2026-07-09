@@ -1,0 +1,137 @@
+package eu.budgetcompanion.app.data.backup
+
+import com.google.common.truth.Truth.assertThat
+import eu.budgetcompanion.app.domain.model.Account
+import eu.budgetcompanion.app.domain.model.AccountType
+import eu.budgetcompanion.app.domain.model.AmountMode
+import eu.budgetcompanion.app.domain.model.BankProfile
+import eu.budgetcompanion.app.domain.model.Category
+import eu.budgetcompanion.app.domain.model.CategoryRule
+import eu.budgetcompanion.app.domain.model.CategoryType
+import eu.budgetcompanion.app.domain.model.MatcherType
+import eu.budgetcompanion.app.domain.model.Transaction
+import java.time.LocalDate
+import org.junit.Test
+
+class BackupMappersTest {
+
+    @Test
+    fun `account round-trips for every account type`() {
+        for (type in AccountType.entries) {
+            val account = Account(id = 7, name = "Checking", type = type, currency = "USD")
+
+            assertThat(account.toBackup().toDomain()).isEqualTo(account)
+        }
+    }
+
+    @Test
+    fun `category round-trips with null and non-null parentId for every category type`() {
+        for (type in CategoryType.entries) {
+            val withParent = Category(id = 3, name = "Groceries", type = type, parentId = 1)
+            val withoutParent = Category(id = 4, name = "Groceries", type = type, parentId = null)
+
+            assertThat(withParent.toBackup().toDomain()).isEqualTo(withParent)
+            assertThat(withoutParent.toBackup().toDomain()).isEqualTo(withoutParent)
+        }
+    }
+
+    @Test
+    fun `category rule round-trips for every matcher type, enabled and disabled`() {
+        for (matcherType in MatcherType.entries) {
+            for (enabled in listOf(true, false)) {
+                val rule = CategoryRule(
+                    id = 5,
+                    matcherType = matcherType,
+                    pattern = "pattern",
+                    categoryId = 2,
+                    priority = 10,
+                    enabled = enabled,
+                )
+
+                assertThat(rule.toBackup().toDomain()).isEqualTo(rule)
+            }
+        }
+    }
+
+    @Test
+    fun `bank profile round-trips with single-signed amount mode and grouping separator`() {
+        val profile = BankProfile(
+            id = 9,
+            bankName = "Bank A",
+            delimiter = ';',
+            decimalSeparator = ',',
+            groupingSeparator = '.',
+            dateFormat = "dd/MM/yyyy",
+            charset = "UTF-8",
+            hasHeader = true,
+            amountMode = AmountMode.SINGLE_SIGNED,
+            dateColumn = 0,
+            descriptionColumn = 1,
+            amountColumn = 2,
+            debitColumn = null,
+            creditColumn = null,
+        )
+
+        assertThat(profile.toBackup().toDomain()).isEqualTo(profile)
+    }
+
+    @Test
+    fun `bank profile round-trips with separate debit-credit mode and no grouping separator`() {
+        val profile = BankProfile(
+            id = 10,
+            bankName = "Bank B",
+            delimiter = '\t',
+            decimalSeparator = '.',
+            groupingSeparator = null,
+            dateFormat = "yyyy-MM-dd",
+            charset = "ISO-8859-1",
+            hasHeader = false,
+            amountMode = AmountMode.SEPARATE_DEBIT_CREDIT,
+            dateColumn = 0,
+            descriptionColumn = 1,
+            amountColumn = null,
+            debitColumn = 2,
+            creditColumn = 3,
+        )
+
+        assertThat(profile.toBackup().toDomain()).isEqualTo(profile)
+    }
+
+    @Test
+    fun `transaction round-trips a negative signed amount with no category`() {
+        val transaction = Transaction(
+            id = 11,
+            accountId = 1,
+            date = LocalDate.of(2026, 1, 15),
+            amountCents = -4599,
+            rawDescription = "Grocery store",
+            normalizedMerchant = null,
+            categoryId = null,
+            isTransfer = false,
+            transferPairId = null,
+            sourceBatchId = null,
+            dedupKey = "dedup-1",
+        )
+
+        assertThat(transaction.toBackup().toDomain()).isEqualTo(transaction)
+    }
+
+    @Test
+    fun `transaction round-trips a transfer with a transferPairId and a category`() {
+        val transaction = Transaction(
+            id = 12,
+            accountId = 2,
+            date = LocalDate.of(2026, 2, 1),
+            amountCents = 10000,
+            rawDescription = "Transfer in",
+            normalizedMerchant = "SAVINGS",
+            categoryId = 6,
+            isTransfer = true,
+            transferPairId = 13,
+            sourceBatchId = 8,
+            dedupKey = "dedup-2",
+        )
+
+        assertThat(transaction.toBackup().toDomain()).isEqualTo(transaction)
+    }
+}

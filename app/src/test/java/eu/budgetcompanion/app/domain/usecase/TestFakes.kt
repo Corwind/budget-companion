@@ -73,6 +73,8 @@ internal class FakeCategoryRuleRepository(
 
     override suspend fun findMerchantRule(pattern: String): CategoryRule? = existingMerchantRules[pattern]
 
+    override suspend fun getAll(): List<CategoryRule> = if (upserted.isEmpty()) rules else upserted
+
     override suspend fun delete(id: Long) {
         upserted.removeAll { it.id == id }
     }
