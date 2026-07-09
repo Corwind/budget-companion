@@ -16,10 +16,11 @@ import eu.budgetcompanion.app.domain.model.MatcherType
 import eu.budgetcompanion.app.domain.model.Transaction
 import java.time.LocalDate
 
-fun Account.toBackup(): BackupAccount = BackupAccount(id = id, name = name, type = type.name, currency = currency)
+fun Account.toBackup(): BackupAccount =
+    BackupAccount(id = id, name = name, type = type.name, currency = currency, bankProfileId = bankProfileId, accountNumber = accountNumber)
 
 fun BackupAccount.toDomain(): Account =
-    Account(id = id, name = name, type = AccountType.valueOf(type), currency = currency)
+    Account(id = id, name = name, type = AccountType.valueOf(type), currency = currency, bankProfileId = bankProfileId, accountNumber = accountNumber)
 
 fun Category.toBackup(): BackupCategory =
     BackupCategory(id = id, name = name, type = type.name, parentId = parentId)

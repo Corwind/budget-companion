@@ -17,6 +17,8 @@ fun AccountEntity.toDomain(): Account = Account(
     name = name,
     type = AccountType.valueOf(type),
     currency = currency,
+    bankProfileId = bankProfileId,
+    accountNumber = accountNumber,
 )
 
 fun Account.toEntity(): AccountEntity = AccountEntity(
@@ -24,6 +26,8 @@ fun Account.toEntity(): AccountEntity = AccountEntity(
     name = name,
     type = type.name,
     currency = currency,
+    bankProfileId = bankProfileId,
+    accountNumber = accountNumber,
 )
 
 fun TransactionEntity.toDomain(): Transaction = Transaction(

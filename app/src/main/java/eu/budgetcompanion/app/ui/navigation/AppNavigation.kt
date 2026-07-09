@@ -153,10 +153,7 @@ fun BudgetApp(
                     TransactionsScreen(viewModel = viewModel<TransactionsViewModel>(factory = viewModelFactory))
                 }
                 composable(Destination.IMPORT.route) {
-                    ImportScreen(
-                        importViewModel = viewModel<ImportViewModel>(factory = viewModelFactory),
-                        accountsViewModel = viewModel<AccountsViewModel>(factory = viewModelFactory),
-                    )
+                    ImportScreen(viewModel = viewModel<ImportViewModel>(factory = viewModelFactory))
                 }
                 composable(Destination.REPORTS.route) {
                     ReportsScreen(viewModel = viewModel<ReportsViewModel>(factory = viewModelFactory))

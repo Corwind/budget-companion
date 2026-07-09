@@ -16,6 +16,8 @@ data class AccountEntity(
     val name: String,
     val type: String,
     val currency: String,
+    val bankProfileId: Long? = null,
+    val accountNumber: String? = null,
 )
 
 @Entity(
