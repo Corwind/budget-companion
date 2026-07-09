@@ -106,6 +106,21 @@ class FakeProfileRepository : ProfileRepository {
         profilesFlow.value = profiles.values.toList()
     }
 
+    override suspend fun updateName(id: Long, name: String) {
+        profiles[id]?.let { profiles[id] = it.copy(name = name) }
+        profilesFlow.value = profiles.values.toList()
+    }
+
+    override suspend fun updatePinCredentials(id: Long, kdfSalt: ByteArray, pinWrappedDek: WrappedKey) {
+        val current = credentials[id] ?: return
+        credentials[id] = current.copy(
+            kdfSalt = kdfSalt,
+            pinWrappedDek = pinWrappedDek,
+            failedAttempts = 0,
+            lockedUntilEpochMs = null,
+        )
+    }
+
     override suspend fun deleteProfile(id: Long) {
         profiles.remove(id)
         credentials.remove(id)

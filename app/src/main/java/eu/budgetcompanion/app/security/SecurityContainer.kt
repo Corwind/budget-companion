@@ -12,6 +12,8 @@ import eu.budgetcompanion.app.data.security.repository.RoomProfileRepository
 import eu.budgetcompanion.app.domain.security.repository.ProfileRepository
 import eu.budgetcompanion.app.domain.security.usecase.CreateProfileUseCase
 import eu.budgetcompanion.app.domain.security.usecase.DefaultCreateProfileUseCase
+import eu.budgetcompanion.app.domain.security.usecase.ChangePinUseCase
+import eu.budgetcompanion.app.domain.security.usecase.DefaultChangePinUseCase
 import eu.budgetcompanion.app.domain.security.usecase.DefaultEnableBiometricUseCase
 import eu.budgetcompanion.app.domain.security.usecase.DefaultUnlockProfileUseCase
 import eu.budgetcompanion.app.domain.security.usecase.DefaultUnlockWithBiometricUseCase
@@ -48,6 +50,11 @@ class SecurityContainer(context: Context) {
     val enableBiometricUseCase: EnableBiometricUseCase by lazy {
         DefaultEnableBiometricUseCase(keystoreKeyWrapper, profileRepository)
     }
+    val changePinUseCase: ChangePinUseCase by lazy {
+        DefaultChangePinUseCase(kdf, keyWrapper, profileRepository)
+    }
+    /** Removes biometric enrollment for a profile (clears its wrapped DEK in the registry). */
+    suspend fun disableBiometric(profileId: Long) = profileRepository.setBiometricWrappedDek(profileId, null)
     val unlockWithBiometricUseCase: UnlockWithBiometricUseCase by lazy {
         DefaultUnlockWithBiometricUseCase(keystoreKeyWrapper, profileRepository)
     }

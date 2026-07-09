@@ -42,6 +42,11 @@ class RoomProfileRepository(private val dao: ProfileDao) : ProfileRepository {
     override suspend fun setBiometricWrappedDek(id: Long, wrapped: WrappedKey?) =
         dao.updateBiometric(id, wrapped?.ciphertext, wrapped?.iv)
 
+    override suspend fun updateName(id: Long, name: String) = dao.updateName(id, name)
+
+    override suspend fun updatePinCredentials(id: Long, kdfSalt: ByteArray, pinWrappedDek: WrappedKey) =
+        dao.updatePinCredentials(id, kdfSalt, pinWrappedDek.ciphertext, pinWrappedDek.iv)
+
     override suspend fun deleteProfile(id: Long) = dao.delete(id)
 }
 
