@@ -17,6 +17,12 @@ data class BankProfile(
     val dateFormat: String,
     val charset: String = "UTF-8",
     val hasHeader: Boolean = true,
+    /**
+     * If set, the parser skips every row up to and including the first row whose raw text starts
+     * with this marker (the header) — for banks whose exports have a multi-line preamble before the
+     * header (e.g. Crédit Agricole). Takes precedence over [hasHeader]. Null = no preamble.
+     */
+    val headerMarker: String? = null,
     val amountMode: AmountMode,
     val dateColumn: Int,
     val descriptionColumn: Int,

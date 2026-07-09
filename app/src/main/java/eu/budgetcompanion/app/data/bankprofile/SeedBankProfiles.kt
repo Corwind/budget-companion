@@ -4,29 +4,42 @@ import eu.budgetcompanion.app.domain.model.AmountMode
 import eu.budgetcompanion.app.domain.model.BankProfile
 
 /**
- * Best-effort starting [BankProfile]s for common French / EU banks.
- *
- * WE HAVE NO REAL SAMPLE EXPORTS. Each column mapping below encodes the best-known PUBLIC layout
- * and MUST be verified against a real CSV export before being trusted in production. Column indices
- * are 0-based.
+ * Starter [BankProfile]s for common French / EU banks, encoded from real user-provided CSV exports
+ * (0-based column indices). Seeded into each profile's database on first run.
  */
 object SeedBankProfiles {
 
     /**
-     * BoursoBank — CSV export.
-     *
-     * Assumed layout (';'-separated, header present):
-     * `dateOp;dateVal;label;category;categoryParent;supplierFound;amount;...`
-     * Assumed indices: date = 0 (dateOp), description = 2 (label), amount = 6.
-     * Amount is a single signed value with ',' decimals and no grouping separator.
-     * NEEDS VERIFICATION against a real BoursoBank export.
+     * Crédit Agricole — `;`-separated, ISO-8859-1. The export has a multi-line preamble before the
+     * header `Date;Date valeur;Libellé;Débit euros;Crédit euros;`, so [BankProfile.headerMarker]
+     * skips to it. Separate débit/crédit columns; the Libellé is a quoted, multi-line field.
+     */
+    private val creditAgricole = BankProfile(
+        bankName = "Crédit Agricole",
+        delimiter = ';',
+        decimalSeparator = ',',
+        groupingSeparator = ' ',
+        dateFormat = "dd/MM/yyyy",
+        charset = "ISO-8859-1",
+        headerMarker = "Date;Date valeur;Libellé",
+        amountMode = AmountMode.SEPARATE_DEBIT_CREDIT,
+        dateColumn = 0,
+        descriptionColumn = 2,
+        debitColumn = 3,
+        creditColumn = 4,
+    )
+
+    /**
+     * BoursoBank — `;`-separated, UTF-8 (BOM). Header on line 0:
+     * `dateOp;dateVal;label;suggestedLabel;category;categoryParent;amount;...`. Single signed amount
+     * (quoted, comma decimals, space grouping, e.g. "-1 000,00").
      */
     private val boursoBank = BankProfile(
         bankName = "BoursoBank",
         delimiter = ';',
         decimalSeparator = ',',
-        groupingSeparator = null,
-        dateFormat = "dd/MM/yyyy",
+        groupingSeparator = ' ',
+        dateFormat = "yyyy-MM-dd",
         charset = "UTF-8",
         hasHeader = true,
         amountMode = AmountMode.SINGLE_SIGNED,
@@ -36,37 +49,9 @@ object SeedBankProfiles {
     )
 
     /**
-     * Crédit Agricole — CSV export.
-     *
-     * Assumed layout (';'-separated, header present, Latin-1 encoded):
-     * `Date;Libellé;Débit;Crédit`
-     * Assumed indices: date = 0, description = 1, debit = 2, credit = 3.
-     * Separate debit/credit columns: debit -> negative, credit -> positive. ',' decimals.
-     * NEEDS VERIFICATION against a real Crédit Agricole export (layout varies by regional caisse).
-     */
-    private val creditAgricole = BankProfile(
-        bankName = "Crédit Agricole",
-        delimiter = ';',
-        decimalSeparator = ',',
-        groupingSeparator = null,
-        dateFormat = "dd/MM/yyyy",
-        charset = "ISO-8859-1",
-        hasHeader = true,
-        amountMode = AmountMode.SEPARATE_DEBIT_CREDIT,
-        dateColumn = 0,
-        descriptionColumn = 1,
-        debitColumn = 2,
-        creditColumn = 3,
-    )
-
-    /**
-     * Revolut — CSV export.
-     *
-     * Assumed layout (','-separated, header present):
-     * `Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance`
-     * Assumed indices: date = 3 (Completed Date, a `yyyy-MM-dd HH:mm:ss` datetime), description = 4,
-     * amount = 5. Single signed value with '.' decimals.
-     * NEEDS VERIFICATION against a real Revolut export.
+     * Revolut — `,`-separated, UTF-8. Header on line 0:
+     * `Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance`.
+     * Uses the Completed Date (a datetime) and the single signed Amount (dot decimals).
      */
     private val revolut = BankProfile(
         bankName = "Revolut",
@@ -83,31 +68,23 @@ object SeedBankProfiles {
     )
 
     /**
-     * Trade Republic — HIGHLY TENTATIVE.
-     *
-     * Trade Republic mostly ships PDF statements, so no canonical CSV layout is publicly known.
-     * Assumed layout (';'-separated, header present): `date;description;amount`
-     * Assumed indices: date = 0 (`yyyy-MM-dd`), description = 1, amount = 2. ',' decimals.
-     * NEEDS VERIFICATION — this profile is a placeholder and will very likely require editing.
+     * Trade Republic — `,`-separated, UTF-8, all fields quoted. 23 columns; uses the clean `date`
+     * column (col 1, yyyy-MM-dd), the signed `amount` (col 10, dot decimals) and `description`
+     * (col 17).
      */
     private val tradeRepublic = BankProfile(
         bankName = "Trade Republic",
-        delimiter = ';',
-        decimalSeparator = ',',
+        delimiter = ',',
+        decimalSeparator = '.',
         groupingSeparator = null,
         dateFormat = "yyyy-MM-dd",
         charset = "UTF-8",
         hasHeader = true,
         amountMode = AmountMode.SINGLE_SIGNED,
-        dateColumn = 0,
-        descriptionColumn = 1,
-        amountColumn = 2,
+        dateColumn = 1,
+        descriptionColumn = 17,
+        amountColumn = 10,
     )
 
-    val profiles: List<BankProfile> = listOf(
-        boursoBank,
-        creditAgricole,
-        revolut,
-        tradeRepublic,
-    )
+    val profiles: List<BankProfile> = listOf(boursoBank, creditAgricole, revolut, tradeRepublic)
 }

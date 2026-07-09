@@ -1,6 +1,7 @@
 package eu.budgetcompanion.app.security
 
 import android.content.Context
+import eu.budgetcompanion.app.data.bankprofile.SeedBankProfiles
 import eu.budgetcompanion.app.data.db.DatabaseProvider
 import eu.budgetcompanion.app.data.security.crypto.SqlCipherFactory
 import eu.budgetcompanion.app.di.AppContainer
@@ -26,8 +27,12 @@ object ProfileSessionFactory {
             openHelperFactory = SqlCipherFactory.create(dek),
         )
         val container = AppContainer(database)
-        // First-run seeding of the EUR starter categories into this profile's encrypted DB.
+        // First-run seeding into this profile's encrypted DB: EUR starter categories + rules...
         container.seedDefaultsUseCase.seedIfEmpty()
+        // ...and the starter bank profiles (BoursoBank / Crédit Agricole / Revolut / Trade Republic).
+        if (container.bankProfileRepository.getAll().isEmpty()) {
+            SeedBankProfiles.profiles.forEach { container.bankProfileRepository.upsert(it) }
+        }
         return ProfileSession(profileId, container, dek)
     }
 }

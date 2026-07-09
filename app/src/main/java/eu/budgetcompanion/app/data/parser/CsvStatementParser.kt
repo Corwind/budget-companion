@@ -28,7 +28,16 @@ class CsvStatementParser : StatementParser {
         val records = parseRecords(text, profile.delimiter)
             .filterNot { record -> record.fields.all { it.isBlank() } }
 
-        val dataRows = if (profile.hasHeader && records.isNotEmpty()) records.drop(1) else records
+        val marker = profile.headerMarker
+        val dataRows = when {
+            // Skip the preamble: drop everything up to and including the header row.
+            marker != null -> {
+                val headerIndex = records.indexOfFirst { it.raw.trimStart().startsWith(marker) }
+                if (headerIndex >= 0) records.drop(headerIndex + 1) else records
+            }
+            profile.hasHeader && records.isNotEmpty() -> records.drop(1)
+            else -> records
+        }
 
         val transactions = mutableListOf<ParsedTransaction>()
         val errors = mutableListOf<ParseError>()

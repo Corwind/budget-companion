@@ -51,6 +51,7 @@ data class BackupBankProfile(
     val dateFormat: String,
     val charset: String,
     val hasHeader: Boolean,
+    val headerMarker: String? = null,
     val amountMode: String,
     val dateColumn: Int,
     val descriptionColumn: Int,
