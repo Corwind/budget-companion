@@ -38,6 +38,11 @@ fun AppRoot(app: BudgetApplication) {
             onSessionReady = { session = it },
         )
     } else {
-        BudgetApp(viewModelFactory = ViewModelFactory(currentSession.container))
+        BudgetApp(
+            viewModelFactory = ViewModelFactory(currentSession.container),
+            securityContainer = app.securityContainer,
+            session = currentSession,
+            onSwitchProfile = { session = null },
+        )
     }
 }
