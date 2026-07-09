@@ -3,6 +3,7 @@ package eu.budgetcompanion.app.di
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import eu.budgetcompanion.app.ui.viewmodel.AccountsViewModel
+import eu.budgetcompanion.app.ui.viewmodel.BackupViewModel
 import eu.budgetcompanion.app.ui.viewmodel.ImportViewModel
 import eu.budgetcompanion.app.ui.viewmodel.ReportsViewModel
 import eu.budgetcompanion.app.ui.viewmodel.TransactionsViewModel
@@ -29,6 +30,9 @@ class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.
 
             ReportsViewModel::class.java ->
                 ReportsViewModel(container.reporting)
+
+            BackupViewModel::class.java ->
+                BackupViewModel(container.exportBackupUseCase)
 
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }

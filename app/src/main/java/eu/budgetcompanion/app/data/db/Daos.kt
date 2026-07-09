@@ -83,6 +83,9 @@ interface CategoryRuleDao {
     @Query("SELECT * FROM category_rules WHERE enabled = 1 ORDER BY priority DESC, id ASC")
     suspend fun getAllEnabledOrderedByPriority(): List<CategoryRuleEntity>
 
+    @Query("SELECT * FROM category_rules ORDER BY id ASC")
+    suspend fun getAll(): List<CategoryRuleEntity>
+
     @Query("SELECT * FROM category_rules WHERE matcherType = 'MERCHANT' AND enabled = 1 AND pattern = :pattern LIMIT 1")
     suspend fun findMerchantRule(pattern: String): CategoryRuleEntity?
 

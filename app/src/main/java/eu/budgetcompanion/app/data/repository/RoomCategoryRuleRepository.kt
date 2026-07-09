@@ -15,6 +15,8 @@ class RoomCategoryRuleRepository(private val dao: CategoryRuleDao) : CategoryRul
     override suspend fun getAllOrderedByPriority(): List<CategoryRule> =
         dao.getAllEnabledOrderedByPriority().map { it.toDomain() }
 
+    override suspend fun getAll(): List<CategoryRule> = dao.getAll().map { it.toDomain() }
+
     override suspend fun findMerchantRule(pattern: String): CategoryRule? =
         dao.findMerchantRule(pattern)?.toDomain()
 

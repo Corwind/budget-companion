@@ -57,6 +57,8 @@ interface CategoryRuleRepository {
     suspend fun getById(id: Long): CategoryRule?
     /** All enabled rules, ordered highest-priority first (ties broken by id ascending). */
     suspend fun getAllOrderedByPriority(): List<CategoryRule>
+    /** Every rule, enabled or not — for faithful backup/export. */
+    suspend fun getAll(): List<CategoryRule>
     /** The enabled MERCHANT rule for an exact normalized-merchant pattern, if any. */
     suspend fun findMerchantRule(pattern: String): CategoryRule?
     suspend fun delete(id: Long)

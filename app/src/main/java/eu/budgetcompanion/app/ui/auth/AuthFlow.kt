@@ -1,5 +1,7 @@
 package eu.budgetcompanion.app.ui.auth
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,17 +32,21 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import eu.budgetcompanion.app.BudgetApplication
+import eu.budgetcompanion.app.domain.backup.InvalidBackupException
+import eu.budgetcompanion.app.domain.backup.WrongPassphraseException
 import eu.budgetcompanion.app.domain.security.model.Profile
+import eu.budgetcompanion.app.security.ProfileSession
 import kotlinx.coroutines.launch
 
 private sealed interface AuthScreen {
     data object Picker : AuthScreen
     data object Create : AuthScreen
+    data object Restore : AuthScreen
     data class Unlock(val profile: Profile) : AuthScreen
 }
 
 @Composable
-fun AuthFlow(app: BudgetApplication, onUnlocked: (profileId: Long, dek: ByteArray) -> Unit) {
+fun AuthFlow(app: BudgetApplication, onSessionReady: (ProfileSession) -> Unit) {
     val viewModel = remember(app) { SecurityViewModel(app.securityContainer) }
     val profiles by viewModel.profiles.collectAsState()
     var screen by remember { mutableStateOf<AuthScreen>(AuthScreen.Picker) }
@@ -53,11 +59,19 @@ fun AuthFlow(app: BudgetApplication, onUnlocked: (profileId: Long, dek: ByteArra
                 screen = AuthScreen.Unlock(profile)
             },
             onNewProfile = { screen = AuthScreen.Create },
+            onRestoreFromBackup = { screen = AuthScreen.Restore },
         )
 
         is AuthScreen.Create -> CreateProfileScreen(
+            app = app,
             viewModel = viewModel,
-            onUnlocked = onUnlocked,
+            onSessionReady = onSessionReady,
+            onBack = { screen = AuthScreen.Picker },
+        )
+
+        is AuthScreen.Restore -> RestoreScreen(
+            app = app,
+            onSessionReady = onSessionReady,
             onBack = { screen = AuthScreen.Picker },
         )
 
@@ -65,7 +79,7 @@ fun AuthFlow(app: BudgetApplication, onUnlocked: (profileId: Long, dek: ByteArra
             app = app,
             viewModel = viewModel,
             profile = current.profile,
-            onUnlocked = onUnlocked,
+            onSessionReady = onSessionReady,
             onBack = { screen = AuthScreen.Picker },
         )
     }
@@ -76,6 +90,7 @@ private fun ProfilePickerScreen(
     profiles: List<Profile>,
     onProfileSelected: (Profile) -> Unit,
     onNewProfile: () -> Unit,
+    onRestoreFromBackup: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Who's this?", style = MaterialTheme.typography.headlineSmall)
@@ -100,15 +115,21 @@ private fun ProfilePickerScreen(
         Button(onClick = onNewProfile, modifier = Modifier.fillMaxWidth()) {
             Text("New profile")
         }
+
+        OutlinedButton(onClick = onRestoreFromBackup, modifier = Modifier.fillMaxWidth()) {
+            Text("Restore from backup")
+        }
     }
 }
 
 @Composable
 private fun CreateProfileScreen(
+    app: BudgetApplication,
     viewModel: SecurityViewModel,
-    onUnlocked: (profileId: Long, dek: ByteArray) -> Unit,
+    onSessionReady: (ProfileSession) -> Unit,
     onBack: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
 
@@ -132,7 +153,11 @@ private fun CreateProfileScreen(
         )
 
         Button(
-            onClick = { viewModel.createProfile(name, pin.toCharArray(), onUnlocked) },
+            onClick = {
+                viewModel.createProfile(name, pin.toCharArray()) { profileId, dek ->
+                    scope.launch { onSessionReady(app.openSession(profileId, dek)) }
+                }
+            },
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("Create")
@@ -149,7 +174,7 @@ private fun UnlockScreen(
     app: BudgetApplication,
     viewModel: SecurityViewModel,
     profile: Profile,
-    onUnlocked: (profileId: Long, dek: ByteArray) -> Unit,
+    onSessionReady: (ProfileSession) -> Unit,
     onBack: () -> Unit,
 ) {
     val activity = LocalContext.current as FragmentActivity
@@ -160,7 +185,7 @@ private fun UnlockScreen(
     LaunchedEffect(unlockState) {
         val state = unlockState
         if (state is UnlockUiState.Success) {
-            onUnlocked(state.profileId, state.dek)
+            onSessionReady(app.openSession(state.profileId, state.dek))
         }
     }
 
@@ -204,7 +229,7 @@ private fun UnlockScreen(
                         if (authenticated) {
                             val dek = app.securityContainer.unlockWithBiometricUseCase.unlock(profile.id)
                             if (dek != null) {
-                                onUnlocked(profile.id, dek)
+                                onSessionReady(app.openSession(profile.id, dek))
                             }
                         }
                     }
@@ -213,6 +238,97 @@ private fun UnlockScreen(
             ) {
                 Text("Use biometrics")
             }
+        }
+
+        TextButton(onClick = onBack) {
+            Text("Back")
+        }
+    }
+}
+
+@Composable
+private fun RestoreScreen(
+    app: BudgetApplication,
+    onSessionReady: (ProfileSession) -> Unit,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var fileBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var fileName by remember { mutableStateOf<String?>(null) }
+    var passphrase by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val context = LocalContext.current
+    val openDocumentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            fileBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            fileName = uri.lastPathSegment?.substringAfterLast('/')
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Restore from backup", style = MaterialTheme.typography.headlineSmall)
+
+        Button(
+            onClick = { openDocumentLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(fileName ?: "Choose backup file")
+        }
+
+        OutlinedTextField(
+            value = passphrase,
+            onValueChange = { passphrase = it },
+            label = { Text("Backup passphrase") },
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("New profile name") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = pin,
+            onValueChange = { pin = it },
+            label = { Text("New PIN") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        error?.let { Text(it) }
+
+        Button(
+            onClick = {
+                val bytes = fileBytes
+                if (bytes != null) {
+                    scope.launch {
+                        try {
+                            error = null
+                            val session = app.restoreFromBackup(bytes, passphrase.toCharArray(), name, pin.toCharArray())
+                            onSessionReady(session)
+                        } catch (e: WrongPassphraseException) {
+                            error = e.message ?: "Wrong backup passphrase"
+                        } catch (e: InvalidBackupException) {
+                            error = e.message ?: "Invalid backup file"
+                        } catch (e: Exception) {
+                            error = e.message ?: "Restore failed"
+                        }
+                    }
+                }
+            },
+            enabled = fileBytes != null && passphrase.isNotBlank() && name.isNotBlank() && pin.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Restore")
         }
 
         TextButton(onClick = onBack) {
