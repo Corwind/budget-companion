@@ -1,5 +1,7 @@
 package eu.budgetcompanion.app.di
 
+import eu.budgetcompanion.app.data.backup.DefaultBackupCipher
+import eu.budgetcompanion.app.data.backup.DefaultBackupCodec
 import eu.budgetcompanion.app.data.categorize.DefaultCategoryRuleEngine
 import eu.budgetcompanion.app.data.categorize.DefaultMerchantNormalizer
 import eu.budgetcompanion.app.data.db.AppDatabase
@@ -13,6 +15,12 @@ import eu.budgetcompanion.app.data.repository.RoomCategoryRuleRepository
 import eu.budgetcompanion.app.data.repository.RoomImportBatchRepository
 import eu.budgetcompanion.app.data.repository.RoomTransactionRepository
 import eu.budgetcompanion.app.data.transfer.DefaultTransferDetector
+import eu.budgetcompanion.app.domain.backup.BackupCipher
+import eu.budgetcompanion.app.domain.backup.BackupCodec
+import eu.budgetcompanion.app.domain.backup.usecase.ExportBackupUseCase
+import eu.budgetcompanion.app.domain.backup.usecase.DefaultExportBackupUseCase
+import eu.budgetcompanion.app.domain.backup.usecase.DefaultRestoreBackupUseCase
+import eu.budgetcompanion.app.domain.backup.usecase.RestoreBackupUseCase
 import eu.budgetcompanion.app.domain.categorize.CategoryRuleEngine
 import eu.budgetcompanion.app.domain.categorize.MerchantNormalizer
 import eu.budgetcompanion.app.domain.dedup.Deduplicator
@@ -102,5 +110,30 @@ class AppContainer(private val database: AppDatabase) {
 
     val seedDefaultsUseCase: SeedDefaultsUseCase by lazy {
         DefaultSeedDefaultsUseCase(categoryRepository, categoryRuleRepository)
+    }
+
+    private val backupCodec: BackupCodec by lazy { DefaultBackupCodec() }
+    private val backupCipher: BackupCipher by lazy { DefaultBackupCipher() }
+
+    val exportBackupUseCase: ExportBackupUseCase by lazy {
+        DefaultExportBackupUseCase(
+            accountRepository = accountRepository,
+            transactionRepository = transactionRepository,
+            categoryRepository = categoryRepository,
+            categoryRuleRepository = categoryRuleRepository,
+            bankProfileRepository = bankProfileRepository,
+            codec = backupCodec,
+            cipher = backupCipher,
+        )
+    }
+
+    val restoreBackupUseCase: RestoreBackupUseCase by lazy {
+        DefaultRestoreBackupUseCase(
+            accountRepository = accountRepository,
+            transactionRepository = transactionRepository,
+            categoryRepository = categoryRepository,
+            categoryRuleRepository = categoryRuleRepository,
+            bankProfileRepository = bankProfileRepository,
+        )
     }
 }

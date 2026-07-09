@@ -16,10 +16,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import eu.budgetcompanion.app.ui.screens.AccountsScreen
+import eu.budgetcompanion.app.ui.screens.BackupScreen
 import eu.budgetcompanion.app.ui.screens.ImportScreen
 import eu.budgetcompanion.app.ui.screens.ReportsScreen
 import eu.budgetcompanion.app.ui.screens.TransactionsScreen
 import eu.budgetcompanion.app.ui.viewmodel.AccountsViewModel
+import eu.budgetcompanion.app.ui.viewmodel.BackupViewModel
 import eu.budgetcompanion.app.ui.viewmodel.ImportViewModel
 import eu.budgetcompanion.app.ui.viewmodel.ReportsViewModel
 import eu.budgetcompanion.app.ui.viewmodel.TransactionsViewModel
@@ -29,6 +31,7 @@ enum class Destination(val route: String, val label: String) {
     TRANSACTIONS("transactions", "Transactions"),
     IMPORT("import", "Import"),
     REPORTS("reports", "Reports"),
+    BACKUP("backup", "Backup"),
 }
 
 @Composable
@@ -78,6 +81,9 @@ fun BudgetApp(viewModelFactory: ViewModelProvider.Factory) {
             }
             composable(Destination.REPORTS.route) {
                 ReportsScreen(viewModel = viewModel<ReportsViewModel>(factory = viewModelFactory))
+            }
+            composable(Destination.BACKUP.route) {
+                BackupScreen(viewModel = viewModel<BackupViewModel>(factory = viewModelFactory))
             }
         }
     }

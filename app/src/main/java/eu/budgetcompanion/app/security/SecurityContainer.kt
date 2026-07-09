@@ -1,6 +1,8 @@
 package eu.budgetcompanion.app.security
 
 import android.content.Context
+import eu.budgetcompanion.app.data.backup.DefaultBackupCipher
+import eu.budgetcompanion.app.data.backup.DefaultBackupCodec
 import eu.budgetcompanion.app.data.security.BiometricAuthenticator
 import eu.budgetcompanion.app.data.security.crypto.AesGcmKeyWrapper
 import eu.budgetcompanion.app.data.security.crypto.AndroidKeystoreKeyWrapper
@@ -13,6 +15,8 @@ import eu.budgetcompanion.app.domain.security.usecase.DefaultCreateProfileUseCas
 import eu.budgetcompanion.app.domain.security.usecase.DefaultEnableBiometricUseCase
 import eu.budgetcompanion.app.domain.security.usecase.DefaultUnlockProfileUseCase
 import eu.budgetcompanion.app.domain.security.usecase.DefaultUnlockWithBiometricUseCase
+import eu.budgetcompanion.app.domain.backup.usecase.DefaultImportBackupUseCase
+import eu.budgetcompanion.app.domain.backup.usecase.ImportBackupUseCase
 import eu.budgetcompanion.app.domain.security.usecase.EnableBiometricUseCase
 import eu.budgetcompanion.app.domain.security.usecase.UnlockProfileUseCase
 import eu.budgetcompanion.app.domain.security.usecase.UnlockWithBiometricUseCase
@@ -46,6 +50,11 @@ class SecurityContainer(context: Context) {
     }
     val unlockWithBiometricUseCase: UnlockWithBiometricUseCase by lazy {
         DefaultUnlockWithBiometricUseCase(keystoreKeyWrapper, profileRepository)
+    }
+
+    /** Decodes a backup blob (decrypt + parse + version check) — no repositories needed. */
+    val importBackupUseCase: ImportBackupUseCase by lazy {
+        DefaultImportBackupUseCase(DefaultBackupCodec(), DefaultBackupCipher())
     }
 
     private companion object {
