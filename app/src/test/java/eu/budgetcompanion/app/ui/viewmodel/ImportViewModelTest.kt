@@ -41,6 +41,13 @@ private class FakeImportStatementUseCase(
         lastRequest = request
         return result
     }
+
+    var lastCamtAccountId: Long? = null
+
+    override suspend fun importCamt053(accountId: Long, fileName: String, bytes: ByteArray): ImportResult {
+        lastCamtAccountId = accountId
+        return result
+    }
 }
 
 class ImportViewModelTest {

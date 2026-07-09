@@ -60,4 +60,19 @@ class ImportViewModel(
             _uiState.value = _uiState.value.copy(lastOutcome = outcome)
         }
     }
+
+    /** Imports a CAMT.053 XML statement — no bank profile needed (the format is structured). */
+    fun importCamt053(accountId: Long, fileName: String, bytes: ByteArray) {
+        viewModelScope.launch {
+            val outcome = try {
+                when (val result = importStatement.importCamt053(accountId, fileName, bytes)) {
+                    is ImportResult.Success -> ImportOutcome.Success(result)
+                    is ImportResult.AlreadyImported -> ImportOutcome.AlreadyImported
+                }
+            } catch (e: Exception) {
+                ImportOutcome.Error(e.message ?: "Import failed")
+            }
+            _uiState.value = _uiState.value.copy(lastOutcome = outcome)
+        }
+    }
 }

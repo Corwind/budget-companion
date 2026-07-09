@@ -60,6 +60,18 @@ fun ImportScreen(
         }
     }
 
+    // CAMT.053 is structured XML — only an account is needed, no bank profile.
+    val camtLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val account = selectedAccount
+        if (uri != null && account != null) {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            if (bytes != null) {
+                val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "statement.xml"
+                importViewModel.importCamt053(account.id, fileName, bytes)
+            }
+        }
+    }
+
     Column(modifier = modifier.fillMaxWidth().padding(16.dp)) {
         Text(text = "Import", style = MaterialTheme.typography.headlineSmall)
 
@@ -145,6 +157,16 @@ fun ImportScreen(
             modifier = Modifier.padding(top = 16.dp),
         ) {
             Text("Choose CSV")
+        }
+
+        Button(
+            onClick = {
+                camtLauncher.launch(arrayOf("text/xml", "application/xml", "application/octet-stream", "*/*"))
+            },
+            enabled = selectedAccount != null,
+            modifier = Modifier.padding(top = 8.dp),
+        ) {
+            Text("Choose CAMT.053 (XML)")
         }
 
         importState.lastOutcome?.let { outcome ->
