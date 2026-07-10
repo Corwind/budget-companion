@@ -61,7 +61,11 @@ fun BarChart(entries: List<BarEntry>, modifier: Modifier = Modifier) {
 
     val labels = entries.map { it.label }
     val bottomValueFormatter = remember(labels) {
-        CartesianValueFormatter { _, value, _ -> labels.getOrNull(value.toInt()).orEmpty() }
+        // Vico's axis width-measurement pass can probe x-values outside the actual bar range (more
+        // likely to land out of range the fewer bars there are) and throws IllegalStateException if
+        // the formatter ever returns an empty string for one — fall back to the last real label
+        // rather than "" (labels is never empty here: BarChart already returned early otherwise).
+        CartesianValueFormatter { _, value, _ -> labels.getOrNull(value.toInt()) ?: labels.last() }
     }
 
     CartesianChartHost(
