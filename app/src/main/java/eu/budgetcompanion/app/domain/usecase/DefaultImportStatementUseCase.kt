@@ -11,6 +11,11 @@ import eu.budgetcompanion.app.domain.parser.StatementParser
 import eu.budgetcompanion.app.domain.repository.CategoryRuleRepository
 import eu.budgetcompanion.app.domain.repository.ImportBatchRepository
 import eu.budgetcompanion.app.domain.repository.TransactionRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 
 class DefaultImportStatementUseCase(
     private val parser: StatementParser,
@@ -28,7 +33,7 @@ class DefaultImportStatementUseCase(
     private val camtParser: Camt053Parser = Camt053Parser { ParseResult(emptyList()) },
 ) : ImportStatementUseCase {
 
-    override suspend fun import(request: ImportRequest): ImportResult =
+    override fun import(request: ImportRequest): Flow<ImportProgress> =
         runImport(
             accountId = request.accountId,
             fileName = request.fileName,
@@ -36,7 +41,7 @@ class DefaultImportStatementUseCase(
             bankProfileId = request.profile.id.takeIf { it != 0L },
         ) { parser.parse(request.bytes, request.profile) }
 
-    override suspend fun importCamt053(accountId: Long, fileName: String, bytes: ByteArray): ImportResult =
+    override fun importCamt053(accountId: Long, fileName: String, bytes: ByteArray): Flow<ImportProgress> =
         runImport(accountId, fileName, bytes, bankProfileId = null) { camtParser.parse(bytes) }
 
     /**
@@ -46,23 +51,36 @@ class DefaultImportStatementUseCase(
      * without parsing. The classifier and transfer-detection steps only run when [keyed] is
      * non-empty, i.e. the file actually contributed at least one genuinely new row — there is
      * nothing to categorize or link if every row was a per-transaction duplicate.
+     *
+     * Emits an [ImportProgress] step before each stage so callers (e.g. the import UI) can show
+     * live progress without blocking on the whole pipeline; terminates in exactly one
+     * [ImportProgress.Done] or [ImportProgress.Failed]. The classifier and transfer-detector do
+     * pure in-memory CPU work (training/prediction, pairwise comparison) with no dispatcher
+     * guarantee of their own, so those two steps are explicitly run on [Dispatchers.Default] to
+     * keep them off whatever dispatcher the flow is collected on.
      */
-    private suspend fun runImport(
+    private fun runImport(
         accountId: Long,
         fileName: String,
         bytes: ByteArray,
         bankProfileId: Long?,
         parse: () -> ParseResult,
-    ): ImportResult {
+    ): Flow<ImportProgress> = flow {
+        emit(ImportProgress.CheckingDuplicate)
         val checksum = deduplicator.fileChecksum(bytes)
         if (importBatchRepository.existsByChecksum(checksum)) {
-            return ImportResult.AlreadyImported
+            emit(ImportProgress.Done(ImportResult.AlreadyImported))
+            return@flow
         }
 
+        emit(ImportProgress.Parsing)
         val parseResult = parse()
+
+        emit(ImportProgress.Deduplicating)
         val existingKeys = transactionRepository.existingDedupKeys(accountId)
         val keyed = deduplicator.selectNew(accountId, parseResult.transactions, existingKeys)
 
+        emit(ImportProgress.Persisting)
         val batchId = importBatchRepository.insert(
             ImportBatch(
                 accountId = accountId,
@@ -97,15 +115,22 @@ class DefaultImportStatementUseCase(
             // this file actually contributed new rows — a file that's entirely per-row duplicates
             // (whole-file checksum unseen, but every row already imported) leaves nothing new to
             // categorize or match, so skip both to avoid pointless work.
-            categorizeTransactions.categorizeUncategorized(accountId)
-            detectTransfers.detectAndAutoLink()
+            emit(ImportProgress.Categorizing)
+            withContext(Dispatchers.Default) { categorizeTransactions.categorizeUncategorized(accountId) }
+
+            emit(ImportProgress.DetectingTransfers)
+            withContext(Dispatchers.Default) { detectTransfers.detectAndAutoLink() }
         }
 
-        return ImportResult.Success(
-            batchId = batchId,
-            importedCount = keyed.size,
-            duplicateCount = parseResult.transactions.size - keyed.size,
-            parseErrors = parseResult.errors,
+        emit(
+            ImportProgress.Done(
+                ImportResult.Success(
+                    batchId = batchId,
+                    importedCount = keyed.size,
+                    duplicateCount = parseResult.transactions.size - keyed.size,
+                    parseErrors = parseResult.errors,
+                ),
+            ),
         )
-    }
+    }.catch { e -> emit(ImportProgress.Failed(e.message ?: "Import failed")) }
 }

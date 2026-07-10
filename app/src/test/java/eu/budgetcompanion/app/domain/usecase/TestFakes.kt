@@ -24,6 +24,7 @@ import eu.budgetcompanion.app.domain.transfer.TransferDetector
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 
 internal class FakeNormalizer : MerchantNormalizer {
     override fun normalize(rawDescription: String): String = rawDescription.trim().uppercase()
@@ -296,3 +297,14 @@ internal fun tx(desc: String) = Transaction(
 
 internal fun parsedTx(day: Int, amount: Long, desc: String) =
     ParsedTransaction(LocalDate.of(2026, 1, day), amount, desc)
+
+/** Collects every step emitted by an import progress [Flow], in order. */
+internal suspend fun Flow<ImportProgress>.steps(): List<ImportProgress> = toList()
+
+/**
+ * Runs an import progress [Flow] to completion and returns its terminal [ImportResult]. Fails if
+ * the flow never reaches [ImportProgress.Done] (e.g. it terminated in [ImportProgress.Failed]).
+ */
+internal suspend fun Flow<ImportProgress>.result(): ImportResult =
+    (steps().last() as? ImportProgress.Done)?.result
+        ?: error("Import flow did not complete with ImportProgress.Done")
