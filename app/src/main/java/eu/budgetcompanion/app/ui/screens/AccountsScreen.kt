@@ -46,107 +46,14 @@ fun AccountsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     var editingAccount by remember { mutableStateOf<Account?>(null) }
-
-    var name by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(AccountType.CHECKING) }
-    var typeExpanded by remember { mutableStateOf(false) }
-    var selectedBank by remember { mutableStateOf<BankProfile?>(null) }
-    var bankExpanded by remember { mutableStateOf(false) }
-    var accountNumber by remember { mutableStateOf("") }
+    var showAddAccountDialog by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text("Account name") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        ExposedDropdownMenuBox(
-            expanded = typeExpanded,
-            onExpandedChange = { typeExpanded = it },
-        ) {
-            OutlinedTextField(
-                value = type.name,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Type") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
-                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
-            )
-            ExposedDropdownMenu(
-                expanded = typeExpanded,
-                onDismissRequest = { typeExpanded = false },
-            ) {
-                AccountType.entries.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option.name) },
-                        onClick = {
-                            type = option
-                            typeExpanded = false
-                        },
-                    )
-                }
-            }
-        }
-
-        if (state.banks.isEmpty()) {
-            Text("No banks available")
-        } else {
-            ExposedDropdownMenuBox(
-                expanded = bankExpanded,
-                onExpandedChange = { bankExpanded = it },
-            ) {
-                OutlinedTextField(
-                    value = selectedBank?.bankName ?: "Select bank",
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Bank") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = bankExpanded) },
-                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                )
-                ExposedDropdownMenu(
-                    expanded = bankExpanded,
-                    onDismissRequest = { bankExpanded = false },
-                ) {
-                    state.banks.forEach { bank ->
-                        DropdownMenuItem(
-                            text = { Text(bank.bankName) },
-                            onClick = {
-                                selectedBank = bank
-                                bankExpanded = false
-                            },
-                        )
-                    }
-                }
-            }
-        }
-
-        OutlinedTextField(
-            value = accountNumber,
-            onValueChange = { accountNumber = it },
-            label = { Text("Account number (for import auto-detection)") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-
         Button(
-            onClick = {
-                val bank = selectedBank
-                if (name.isNotBlank() && bank != null) {
-                    viewModel.addAccount(
-                        name = name,
-                        type = type,
-                        bankProfileId = bank.id,
-                        accountNumber = accountNumber.takeIf { it.isNotBlank() },
-                    )
-                    name = ""
-                    accountNumber = ""
-                }
-            },
-            enabled = name.isNotBlank() && selectedBank != null,
+            onClick = { showAddAccountDialog = true },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Add account")
+            Text("+ Add account")
         }
 
         if (state.accounts.isEmpty()) {
@@ -189,6 +96,137 @@ fun AccountsScreen(
             },
         )
     }
+
+    if (showAddAccountDialog) {
+        AddAccountDialog(
+            banks = state.banks,
+            onDismiss = { showAddAccountDialog = false },
+            onAdd = { newName, newType, bankProfileId, newNumber ->
+                viewModel.addAccount(
+                    name = newName,
+                    type = newType,
+                    bankProfileId = bankProfileId,
+                    accountNumber = newNumber,
+                )
+                showAddAccountDialog = false
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddAccountDialog(
+    banks: List<BankProfile>,
+    onDismiss: () -> Unit,
+    onAdd: (String, AccountType, Long, String?) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(AccountType.CHECKING) }
+    var typeExpanded by remember { mutableStateOf(false) }
+    var selectedBank by remember { mutableStateOf<BankProfile?>(null) }
+    var bankExpanded by remember { mutableStateOf(false) }
+    var accountNumber by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add account") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Account name") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                ExposedDropdownMenuBox(
+                    expanded = typeExpanded,
+                    onExpandedChange = { typeExpanded = it },
+                ) {
+                    OutlinedTextField(
+                        value = type.name,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Type") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
+                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = typeExpanded,
+                        onDismissRequest = { typeExpanded = false },
+                    ) {
+                        AccountType.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.name) },
+                                onClick = {
+                                    type = option
+                                    typeExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+
+                if (banks.isEmpty()) {
+                    Text("No banks available")
+                } else {
+                    ExposedDropdownMenuBox(
+                        expanded = bankExpanded,
+                        onExpandedChange = { bankExpanded = it },
+                    ) {
+                        OutlinedTextField(
+                            value = selectedBank?.bankName ?: "Select bank",
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Bank") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = bankExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                        )
+                        ExposedDropdownMenu(
+                            expanded = bankExpanded,
+                            onDismissRequest = { bankExpanded = false },
+                        ) {
+                            banks.forEach { bank ->
+                                DropdownMenuItem(
+                                    text = { Text(bank.bankName) },
+                                    onClick = {
+                                        selectedBank = bank
+                                        bankExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = accountNumber,
+                    onValueChange = { accountNumber = it },
+                    label = { Text("Account number (for import auto-detection)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val bank = selectedBank
+                    if (name.isNotBlank() && bank != null) {
+                        onAdd(name, type, bank.id, accountNumber.takeIf { it.isNotBlank() })
+                    }
+                },
+                enabled = name.isNotBlank() && selectedBank != null,
+            ) {
+                Text("Add account")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
