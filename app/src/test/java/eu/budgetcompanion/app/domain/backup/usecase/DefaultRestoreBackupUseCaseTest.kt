@@ -43,7 +43,7 @@ class DefaultRestoreBackupUseCaseTest {
         val data = BackupData(
             exportedAtEpochMs = 1L,
             accounts = listOf(BackupAccount(id = 1, name = "Checking", type = "CHECKING", currency = "EUR")),
-            categories = listOf(BackupCategory(id = 5, name = "Groceries", type = "NECESSARY", parentId = null)),
+            categories = listOf(BackupCategory(id = 5, name = "Groceries", color = "#111111", parentId = null)),
             categoryRules = listOf(
                 BackupCategoryRule(id = 10, matcherType = "KEYWORD", pattern = "food", categoryId = 5, priority = 1, enabled = true),
                 BackupCategoryRule(id = 11, matcherType = "MERCHANT", pattern = "old", categoryId = 5, priority = 0, enabled = false),

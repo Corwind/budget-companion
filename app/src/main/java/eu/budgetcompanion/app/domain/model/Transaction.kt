@@ -14,9 +14,16 @@ data class Transaction(
     val rawDescription: String,
     val normalizedMerchant: String? = null,
     val categoryId: Long? = null,
+    /** Independent of category — e.g. an Uber ride ("Transport", WANTS) vs. a transit pass ("Transport", NEEDS). */
+    val needsWantsTag: NeedsWants? = null,
     val isTransfer: Boolean = false,
     val transferPairId: Long? = null,
     val sourceBatchId: Long? = null,
     /** Stable key used to detect duplicate imports of the same transaction. */
     val dedupKey: String,
 )
+
+enum class NeedsWants {
+    NEEDS,
+    WANTS,
+}

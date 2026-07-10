@@ -37,12 +37,14 @@ import eu.budgetcompanion.app.security.ProfileSession
 import eu.budgetcompanion.app.security.SecurityContainer
 import eu.budgetcompanion.app.ui.screens.AccountsScreen
 import eu.budgetcompanion.app.ui.screens.BackupScreen
+import eu.budgetcompanion.app.ui.screens.CategorySettingsScreen
 import eu.budgetcompanion.app.ui.screens.ImportScreen
 import eu.budgetcompanion.app.ui.screens.ReportsScreen
 import eu.budgetcompanion.app.ui.screens.SettingsScreen
 import eu.budgetcompanion.app.ui.screens.TransactionsScreen
 import eu.budgetcompanion.app.ui.viewmodel.AccountsViewModel
 import eu.budgetcompanion.app.ui.viewmodel.BackupViewModel
+import eu.budgetcompanion.app.ui.viewmodel.CategorySettingsViewModel
 import eu.budgetcompanion.app.ui.viewmodel.ImportViewModel
 import eu.budgetcompanion.app.ui.viewmodel.ReportsViewModel
 import eu.budgetcompanion.app.ui.viewmodel.TransactionsViewModel
@@ -58,6 +60,7 @@ enum class Destination(val route: String, val label: String) {
 
 private const val SETTINGS_ROUTE = "settings"
 private const val SETTINGS_LABEL = "Profile settings"
+private const val CATEGORY_SETTINGS_ROUTE = "category_settings"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +85,7 @@ fun BudgetApp(
 
     val currentLabel = when (currentBaseRoute) {
         SETTINGS_ROUTE -> SETTINGS_LABEL
+        CATEGORY_SETTINGS_ROUTE -> "Categories"
         else -> Destination.entries.firstOrNull { it.route == currentBaseRoute }?.label.orEmpty()
     }
 
@@ -181,7 +185,14 @@ fun BudgetApp(
                     BackupScreen(viewModel = viewModel<BackupViewModel>(factory = viewModelFactory))
                 }
                 composable(SETTINGS_ROUTE) {
-                    SettingsScreen(securityContainer = securityContainer, session = session)
+                    SettingsScreen(
+                        securityContainer = securityContainer,
+                        session = session,
+                        onManageCategories = { navigateTo(CATEGORY_SETTINGS_ROUTE) },
+                    )
+                }
+                composable(CATEGORY_SETTINGS_ROUTE) {
+                    CategorySettingsScreen(viewModel = viewModel<CategorySettingsViewModel>(factory = viewModelFactory))
                 }
             }
         }

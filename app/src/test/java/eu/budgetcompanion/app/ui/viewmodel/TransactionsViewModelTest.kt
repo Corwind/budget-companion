@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.Category
-import eu.budgetcompanion.app.domain.model.CategoryType
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import eu.budgetcompanion.app.domain.model.TransferDetectionResult
 import eu.budgetcompanion.app.domain.repository.AccountRepository
@@ -35,6 +35,8 @@ private class FakeTransactionRepository : TransactionRepository {
     var byAccount: Map<Long, List<Transaction>> = emptyMap()
     var allNonTransfer: List<Transaction> = emptyList()
     val updates = mutableListOf<Triple<Long, Long?, String?>>()
+    val bulkCategorizeCalls = mutableListOf<Pair<List<Long>, Long?>>()
+    val needsWantsTagCalls = mutableListOf<Pair<Long, NeedsWants?>>()
 
     override suspend fun insertAll(transactions: List<Transaction>): List<Long> = emptyList()
     override suspend fun getByAccount(accountId: Long): List<Transaction> = byAccount[accountId] ?: emptyList()
@@ -46,7 +48,18 @@ private class FakeTransactionRepository : TransactionRepository {
         updates.add(Triple(id, categoryId, normalizedMerchant))
     }
     override suspend fun getAllNonTransfer(): List<Transaction> = allNonTransfer
+    override fun observeAllNonTransfer(): Flow<List<Transaction>> = flowOf(allNonTransfer)
     override suspend fun linkTransfer(idA: Long, idB: Long) {}
+    override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {
+        bulkCategorizeCalls.add(ids to categoryId)
+        val idSet = ids.toSet()
+        allNonTransfer = allNonTransfer.map { if (it.id in idSet) it.copy(categoryId = categoryId) else it }
+        byAccount = byAccount.mapValues { (_, txs) -> txs.map { if (it.id in idSet) it.copy(categoryId = categoryId) else it } }
+    }
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {
+        needsWantsTagCalls.add(id to tag)
+    }
+    override suspend fun clearCategory(categoryId: Long) {}
 }
 
 private class FakeCategoryRepository(
@@ -96,7 +109,7 @@ class TransactionsViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private val groceries = Category(id = 1L, name = "Groceries", type = CategoryType.NECESSARY)
+    private val groceries = Category(id = 1L, name = "Groceries", color = "#111111")
 
     private fun buildViewModel(
         transactionRepository: FakeTransactionRepository = FakeTransactionRepository(),
@@ -201,5 +214,132 @@ class TransactionsViewModelTest {
         advanceUntilIdle()
 
         assertThat(detectTransfers.calls).isEqualTo(1)
+    }
+
+    @Test
+    fun `enterSelectionMode selects the initial transaction`() = runTest {
+        val viewModel = buildViewModel()
+        advanceUntilIdle()
+
+        viewModel.enterSelectionMode(42L)
+
+        assertThat(viewModel.uiState.value.selectionMode).isTrue()
+        assertThat(viewModel.uiState.value.selectedIds).containsExactly(42L)
+    }
+
+    @Test
+    fun `toggleSelected adds and removes ids, exiting selection mode when empty`() = runTest {
+        val viewModel = buildViewModel()
+        advanceUntilIdle()
+        viewModel.enterSelectionMode(1L)
+
+        viewModel.toggleSelected(2L)
+        assertThat(viewModel.uiState.value.selectedIds).containsExactly(1L, 2L)
+
+        viewModel.toggleSelected(1L)
+        viewModel.toggleSelected(2L)
+        assertThat(viewModel.uiState.value.selectedIds).isEmpty()
+        assertThat(viewModel.uiState.value.selectionMode).isFalse()
+    }
+
+    @Test
+    fun `clearSelection exits selection mode and drops all selected ids`() = runTest {
+        val viewModel = buildViewModel()
+        advanceUntilIdle()
+        viewModel.enterSelectionMode(1L)
+        viewModel.toggleSelected(2L)
+
+        viewModel.clearSelection()
+
+        assertThat(viewModel.uiState.value.selectionMode).isFalse()
+        assertThat(viewModel.uiState.value.selectedIds).isEmpty()
+    }
+
+    @Test
+    fun `applyCategoryToSelected bulk-updates exactly the selected ids and exits selection mode`() = runTest {
+        val repository = FakeTransactionRepository().apply {
+            allNonTransfer = listOf(tx(id = 1L, accountId = 1L), tx(id = 2L, accountId = 1L), tx(id = 3L, accountId = 1L))
+        }
+        val viewModel = buildViewModel(transactionRepository = repository)
+        advanceUntilIdle()
+        viewModel.enterSelectionMode(1L)
+        viewModel.toggleSelected(2L)
+
+        viewModel.applyCategoryToSelected(1L)
+        advanceUntilIdle()
+
+        assertThat(repository.bulkCategorizeCalls).containsExactly(listOf(1L, 2L) to 1L)
+        assertThat(viewModel.uiState.value.selectionMode).isFalse()
+        assertThat(viewModel.uiState.value.selectedIds).isEmpty()
+        val names = viewModel.uiState.value.transactions.associate { it.transaction.id to it.categoryName }
+        assertThat(names[1L]).isEqualTo("Groceries")
+        assertThat(names[2L]).isEqualTo("Groceries")
+        assertThat(names[3L]).isEqualTo("Uncategorized")
+    }
+
+    @Test
+    fun `applyCategoryToSelected with null clears category to Uncategorized`() = runTest {
+        val repository = FakeTransactionRepository().apply {
+            allNonTransfer = listOf(tx(id = 1L, accountId = 1L, categoryId = 1L))
+        }
+        val viewModel = buildViewModel(transactionRepository = repository)
+        advanceUntilIdle()
+        viewModel.enterSelectionMode(1L)
+
+        viewModel.applyCategoryToSelected(null)
+        advanceUntilIdle()
+
+        assertThat(repository.bulkCategorizeCalls).containsExactly(listOf(1L) to null)
+        assertThat(viewModel.uiState.value.transactions.single().categoryName).isEqualTo("Uncategorized")
+    }
+
+    @Test
+    fun `applyCategoryToSelected does nothing when no transactions are selected`() = runTest {
+        val repository = FakeTransactionRepository()
+        val viewModel = buildViewModel(transactionRepository = repository)
+        advanceUntilIdle()
+
+        viewModel.applyCategoryToSelected(1L)
+        advanceUntilIdle()
+
+        assertThat(repository.bulkCategorizeCalls).isEmpty()
+    }
+
+    @Test
+    fun `applyNeedsWantsToSelected tags every selected transaction and clears selection`() = runTest {
+        val repository = FakeTransactionRepository().apply {
+            allNonTransfer = listOf(tx(id = 1L, accountId = 1L), tx(id = 2L, accountId = 1L))
+        }
+        val viewModel = buildViewModel(transactionRepository = repository)
+        advanceUntilIdle()
+        viewModel.enterSelectionMode(1L)
+        viewModel.toggleSelected(2L)
+
+        viewModel.applyNeedsWantsToSelected(NeedsWants.NEEDS)
+        advanceUntilIdle()
+
+        assertThat(repository.needsWantsTagCalls).containsExactly(1L to NeedsWants.NEEDS, 2L to NeedsWants.NEEDS)
+        assertThat(viewModel.uiState.value.selectionMode).isFalse()
+    }
+
+    @Test
+    fun `setAccount clears any in-progress selection`() = runTest {
+        val viewModel = buildViewModel()
+        advanceUntilIdle()
+        viewModel.enterSelectionMode(1L)
+
+        viewModel.setAccount(9L)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.selectionMode).isFalse()
+        assertThat(viewModel.uiState.value.selectedIds).isEmpty()
+    }
+
+    @Test
+    fun `uiState exposes categories for the bulk-categorize picker`() = runTest {
+        val viewModel = buildViewModel()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.categories).containsExactly(groceries)
     }
 }

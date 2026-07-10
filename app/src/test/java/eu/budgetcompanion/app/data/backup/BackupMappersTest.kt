@@ -7,8 +7,8 @@ import eu.budgetcompanion.app.domain.model.AmountMode
 import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.CategoryRule
-import eu.budgetcompanion.app.domain.model.CategoryType
 import eu.budgetcompanion.app.domain.model.MatcherType
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import java.time.LocalDate
 import org.junit.Test
@@ -25,14 +25,12 @@ class BackupMappersTest {
     }
 
     @Test
-    fun `category round-trips with null and non-null parentId for every category type`() {
-        for (type in CategoryType.entries) {
-            val withParent = Category(id = 3, name = "Groceries", type = type, parentId = 1)
-            val withoutParent = Category(id = 4, name = "Groceries", type = type, parentId = null)
+    fun `category round-trips with null and non-null parentId`() {
+        val withParent = Category(id = 3, name = "Groceries", color = "#111111", parentId = 1)
+        val withoutParent = Category(id = 4, name = "Groceries", color = "#111111", parentId = null)
 
-            assertThat(withParent.toBackup().toDomain()).isEqualTo(withParent)
-            assertThat(withoutParent.toBackup().toDomain()).isEqualTo(withoutParent)
-        }
+        assertThat(withParent.toBackup().toDomain()).isEqualTo(withParent)
+        assertThat(withoutParent.toBackup().toDomain()).isEqualTo(withoutParent)
     }
 
     @Test
@@ -98,7 +96,7 @@ class BackupMappersTest {
     }
 
     @Test
-    fun `transaction round-trips a negative signed amount with no category`() {
+    fun `transaction round-trips a negative signed amount with no category and no needsWantsTag`() {
         val transaction = Transaction(
             id = 11,
             accountId = 1,
@@ -107,6 +105,7 @@ class BackupMappersTest {
             rawDescription = "Grocery store",
             normalizedMerchant = null,
             categoryId = null,
+            needsWantsTag = null,
             isTransfer = false,
             transferPairId = null,
             sourceBatchId = null,
@@ -117,7 +116,7 @@ class BackupMappersTest {
     }
 
     @Test
-    fun `transaction round-trips a transfer with a transferPairId and a category`() {
+    fun `transaction round-trips a transfer with a transferPairId, a category and a needsWantsTag`() {
         val transaction = Transaction(
             id = 12,
             accountId = 2,
@@ -126,6 +125,7 @@ class BackupMappersTest {
             rawDescription = "Transfer in",
             normalizedMerchant = "SAVINGS",
             categoryId = 6,
+            needsWantsTag = NeedsWants.NEEDS,
             isTransfer = true,
             transferPairId = 13,
             sourceBatchId = 8,

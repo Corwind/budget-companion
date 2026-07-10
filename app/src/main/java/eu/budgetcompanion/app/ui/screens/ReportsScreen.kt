@@ -14,7 +14,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
@@ -22,9 +21,8 @@ import androidx.compose.ui.unit.dp
 import eu.budgetcompanion.app.domain.report.AnnualSummary
 import eu.budgetcompanion.app.domain.report.CategorySpending
 import eu.budgetcompanion.app.domain.report.MonthlySummary
-import eu.budgetcompanion.app.domain.report.NecessaryBreakdown
+import eu.budgetcompanion.app.domain.report.NeedsWantsBreakdown
 import eu.budgetcompanion.app.domain.report.PeriodSummary
-import eu.budgetcompanion.app.domain.report.ReportScope
 import eu.budgetcompanion.app.ui.chart.BarChart
 import eu.budgetcompanion.app.ui.format.formatCents
 import eu.budgetcompanion.app.ui.viewmodel.ReportsViewModel
@@ -32,10 +30,6 @@ import eu.budgetcompanion.app.ui.viewmodel.ReportsViewModel
 @Composable
 fun ReportsScreen(viewModel: ReportsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
-
-    LaunchedEffect(Unit) {
-        viewModel.load(ReportScope())
-    }
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
@@ -69,11 +63,11 @@ fun ReportsScreen(viewModel: ReportsViewModel, modifier: Modifier = Modifier) {
         }
 
         item {
-            Text(text = "Necessary vs. unnecessary", style = MaterialTheme.typography.titleMedium)
+            Text(text = "Needs vs. wants", style = MaterialTheme.typography.titleMedium)
         }
 
         item {
-            NecessaryBreakdownRow(state.necessaryBreakdown)
+            NeedsWantsBreakdownRow(state.needsWantsBreakdown)
         }
 
         item {
@@ -111,7 +105,6 @@ private fun PeriodSummaryCard(summary: PeriodSummary?) {
             } else {
                 Text(text = "Income: ${formatCents(summary.incomeCents)}")
                 Text(text = "Spending: ${formatCents(summary.spendingCents)}")
-                Text(text = "Savings: ${formatCents(summary.savingsCents)}")
                 HorizontalDivider()
                 Text(text = "Net: ${formatCents(summary.netCents)}", style = MaterialTheme.typography.titleMedium)
             }
@@ -131,19 +124,23 @@ private fun CategoryRow(spending: CategorySpending) {
 }
 
 @Composable
-private fun NecessaryBreakdownRow(breakdown: NecessaryBreakdown?) {
+private fun NeedsWantsBreakdownRow(breakdown: NeedsWantsBreakdown?) {
     if (breakdown == null) {
         Text(text = "No data yet.")
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(text = "Necessary")
-            Text(text = formatCents(breakdown.necessaryCents))
+            Text(text = "Needs")
+            Text(text = formatCents(breakdown.needsCents))
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(text = "Unnecessary")
-            Text(text = formatCents(breakdown.unnecessaryCents))
+            Text(text = "Wants")
+            Text(text = formatCents(breakdown.wantsCents))
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(text = "Untagged")
+            Text(text = formatCents(breakdown.untaggedCents))
         }
     }
 }

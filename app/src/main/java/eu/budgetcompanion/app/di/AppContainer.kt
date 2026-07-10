@@ -43,9 +43,11 @@ import eu.budgetcompanion.app.domain.usecase.CreateRuleFromCorrectionUseCase
 import eu.budgetcompanion.app.domain.usecase.DefaultCategorizeTransactionsUseCase
 import eu.budgetcompanion.app.domain.usecase.DefaultConfirmTransferUseCase
 import eu.budgetcompanion.app.domain.usecase.DefaultCreateRuleFromCorrectionUseCase
+import eu.budgetcompanion.app.domain.usecase.DefaultDeleteCategoryUseCase
 import eu.budgetcompanion.app.domain.usecase.DefaultDetectTransfersUseCase
 import eu.budgetcompanion.app.domain.usecase.DefaultImportStatementUseCase
 import eu.budgetcompanion.app.domain.usecase.DefaultSeedDefaultsUseCase
+import eu.budgetcompanion.app.domain.usecase.DeleteCategoryUseCase
 import eu.budgetcompanion.app.domain.usecase.DetectTransfersUseCase
 import eu.budgetcompanion.app.domain.usecase.ImportStatementUseCase
 import eu.budgetcompanion.app.domain.usecase.SeedDefaultsUseCase
@@ -99,6 +101,10 @@ class AppContainer(private val database: AppDatabase) {
             normalizer = merchantNormalizer,
             categoryRuleRepository = categoryRuleRepository,
         )
+    }
+
+    val deleteCategoryUseCase: DeleteCategoryUseCase by lazy {
+        DefaultDeleteCategoryUseCase(categoryRepository, transactionRepository)
     }
 
     val importStatementUseCase: ImportStatementUseCase by lazy {

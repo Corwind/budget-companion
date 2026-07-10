@@ -6,9 +6,9 @@ import eu.budgetcompanion.app.domain.model.AmountMode
 import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.CategoryRule
-import eu.budgetcompanion.app.domain.model.CategoryType
 import eu.budgetcompanion.app.domain.model.ImportBatch
 import eu.budgetcompanion.app.domain.model.MatcherType
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import java.time.LocalDate
 
@@ -38,6 +38,7 @@ fun TransactionEntity.toDomain(): Transaction = Transaction(
     rawDescription = rawDescription,
     normalizedMerchant = normalizedMerchant,
     categoryId = categoryId,
+    needsWantsTag = needsWantsTag?.let { NeedsWants.valueOf(it) },
     isTransfer = isTransfer,
     transferPairId = transferPairId,
     sourceBatchId = sourceBatchId,
@@ -52,6 +53,7 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     rawDescription = rawDescription,
     normalizedMerchant = normalizedMerchant,
     categoryId = categoryId,
+    needsWantsTag = needsWantsTag?.name,
     isTransfer = isTransfer,
     transferPairId = transferPairId,
     sourceBatchId = sourceBatchId,
@@ -61,14 +63,14 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
 fun CategoryEntity.toDomain(): Category = Category(
     id = id,
     name = name,
-    type = CategoryType.valueOf(type),
+    color = color,
     parentId = parentId,
 )
 
 fun Category.toEntity(): CategoryEntity = CategoryEntity(
     id = id,
     name = name,
-    type = type.name,
+    color = color,
     parentId = parentId,
 )
 

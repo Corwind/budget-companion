@@ -3,6 +3,7 @@ package eu.budgetcompanion.app.data.repository
 import eu.budgetcompanion.app.data.db.TransactionDao
 import eu.budgetcompanion.app.data.db.toDomain
 import eu.budgetcompanion.app.data.db.toEntity
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import eu.budgetcompanion.app.domain.repository.TransactionRepository
 import kotlinx.coroutines.flow.Flow
@@ -31,8 +32,21 @@ class RoomTransactionRepository(private val dao: TransactionDao) : TransactionRe
     override suspend fun getAllNonTransfer(): List<Transaction> =
         dao.getAllNonTransfer().map { it.toDomain() }
 
+    override fun observeAllNonTransfer(): Flow<List<Transaction>> =
+        dao.observeAllNonTransfer().map { list -> list.map { it.toDomain() } }
+
     override suspend fun linkTransfer(idA: Long, idB: Long) {
         dao.setTransfer(idA, idB)
         dao.setTransfer(idB, idA)
     }
+
+    override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {
+        if (ids.isEmpty()) return
+        dao.bulkSetCategory(ids, categoryId)
+    }
+
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) =
+        dao.setNeedsWantsTag(id, tag?.name)
+
+    override suspend fun clearCategory(categoryId: Long) = dao.clearCategory(categoryId)
 }

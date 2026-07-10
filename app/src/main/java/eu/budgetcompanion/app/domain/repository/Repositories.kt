@@ -5,6 +5,7 @@ import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.CategoryRule
 import eu.budgetcompanion.app.domain.model.ImportBatch
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import kotlinx.coroutines.flow.Flow
 
@@ -27,8 +28,16 @@ interface TransactionRepository {
     suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?)
     /** All transactions across all accounts not yet marked as transfers, for transfer detection. */
     suspend fun getAllNonTransfer(): List<Transaction>
+    /** Reactive stream of [getAllNonTransfer], for reports that must reflect category/tag edits live. */
+    fun observeAllNonTransfer(): Flow<List<Transaction>>
     /** Marks two transactions as a linked transfer pair (isTransfer=true, transferPairId cross-set). */
     suspend fun linkTransfer(idA: Long, idB: Long)
+    /** Assigns [categoryId] (or clears it, when null) to every transaction in [ids]. */
+    suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?)
+    /** Sets (or clears, when null) a transaction's independent needs/wants tag. */
+    suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?)
+    /** Reassigns every transaction on [categoryId] to Uncategorized — used before deleting a category. */
+    suspend fun clearCategory(categoryId: Long)
 }
 
 interface ImportBatchRepository {

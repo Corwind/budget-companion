@@ -47,8 +47,20 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE isTransfer = 0 ORDER BY dateEpochDay, id")
     suspend fun getAllNonTransfer(): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE isTransfer = 0 ORDER BY dateEpochDay, id")
+    fun observeAllNonTransfer(): Flow<List<TransactionEntity>>
+
     @Query("UPDATE transactions SET isTransfer = 1, transferPairId = :pairId WHERE id = :id")
     suspend fun setTransfer(id: Long, pairId: Long)
+
+    @Query("UPDATE transactions SET categoryId = :categoryId WHERE id IN (:ids)")
+    suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?)
+
+    @Query("UPDATE transactions SET needsWantsTag = :tag WHERE id = :id")
+    suspend fun setNeedsWantsTag(id: Long, tag: String?)
+
+    @Query("UPDATE transactions SET categoryId = NULL WHERE categoryId = :categoryId")
+    suspend fun clearCategory(categoryId: Long)
 }
 
 @Dao

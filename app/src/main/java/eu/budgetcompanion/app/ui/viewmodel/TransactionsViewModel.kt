@@ -3,6 +3,8 @@ package eu.budgetcompanion.app.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.budgetcompanion.app.domain.model.Account
+import eu.budgetcompanion.app.domain.model.Category
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import eu.budgetcompanion.app.domain.repository.AccountRepository
 import eu.budgetcompanion.app.domain.repository.CategoryRepository
@@ -25,6 +27,9 @@ data class TransactionsUiState(
     val accountId: Long? = null,
     val accounts: List<Account> = emptyList(),
     val transactions: List<TransactionWithCategory> = emptyList(),
+    val categories: List<Category> = emptyList(),
+    val selectionMode: Boolean = false,
+    val selectedIds: Set<Long> = emptySet(),
 )
 
 class TransactionsViewModel(
@@ -45,10 +50,15 @@ class TransactionsViewModel(
                 _uiState.value = _uiState.value.copy(accounts = accounts)
             }
         }
+        viewModelScope.launch {
+            categoryRepository.observeAll().collect { categories ->
+                _uiState.value = _uiState.value.copy(categories = categories)
+            }
+        }
     }
 
     fun setAccount(accountId: Long?) {
-        _uiState.value = _uiState.value.copy(accountId = accountId)
+        _uiState.value = _uiState.value.copy(accountId = accountId, selectionMode = false, selectedIds = emptySet())
         refresh()
     }
 
@@ -63,6 +73,40 @@ class TransactionsViewModel(
     fun detectTransfersNow() {
         viewModelScope.launch {
             detectTransfers.detectAndAutoLink()
+            refresh()
+        }
+    }
+
+    fun enterSelectionMode(transactionId: Long) {
+        _uiState.value = _uiState.value.copy(selectionMode = true, selectedIds = setOf(transactionId))
+    }
+
+    fun toggleSelected(transactionId: Long) {
+        val current = _uiState.value.selectedIds
+        val updated = if (transactionId in current) current - transactionId else current + transactionId
+        _uiState.value = _uiState.value.copy(selectedIds = updated, selectionMode = updated.isNotEmpty())
+    }
+
+    fun clearSelection() {
+        _uiState.value = _uiState.value.copy(selectionMode = false, selectedIds = emptySet())
+    }
+
+    fun applyCategoryToSelected(categoryId: Long?) {
+        val ids = _uiState.value.selectedIds.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            transactionRepository.bulkSetCategory(ids, categoryId)
+            clearSelection()
+            refresh()
+        }
+    }
+
+    fun applyNeedsWantsToSelected(tag: NeedsWants?) {
+        val ids = _uiState.value.selectedIds.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            ids.forEach { transactionRepository.setNeedsWantsTag(it, tag) }
+            clearSelection()
             refresh()
         }
     }

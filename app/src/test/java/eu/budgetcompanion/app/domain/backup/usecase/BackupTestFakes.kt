@@ -4,6 +4,7 @@ import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.CategoryRule
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import eu.budgetcompanion.app.domain.repository.AccountRepository
 import eu.budgetcompanion.app.domain.repository.BankProfileRepository
@@ -69,9 +70,23 @@ class FakeTransactionRepository(private val recorder: CallRecorder? = null) : Tr
 
     override suspend fun getAllNonTransfer(): List<Transaction> = store.values.filter { !it.isTransfer }
 
+    override fun observeAllNonTransfer() = flow.asStateFlow()
+
     override suspend fun linkTransfer(idA: Long, idB: Long) {
         store[idA]?.let { store[idA] = it.copy(isTransfer = true, transferPairId = idB) }
         store[idB]?.let { store[idB] = it.copy(isTransfer = true, transferPairId = idA) }
+    }
+
+    override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {
+        ids.forEach { id -> store[id]?.let { store[id] = it.copy(categoryId = categoryId) } }
+    }
+
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {
+        store[id]?.let { store[id] = it.copy(needsWantsTag = tag) }
+    }
+
+    override suspend fun clearCategory(categoryId: Long) {
+        store.values.filter { it.categoryId == categoryId }.forEach { store[it.id] = it.copy(categoryId = null) }
     }
 }
 

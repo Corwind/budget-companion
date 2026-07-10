@@ -8,6 +8,7 @@ import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.CategoryRule
 import eu.budgetcompanion.app.domain.model.ImportBatch
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.ParseResult
 import eu.budgetcompanion.app.domain.model.ParsedTransaction
 import eu.budgetcompanion.app.domain.model.Transaction
@@ -113,6 +114,7 @@ internal class FakeTransactionRepository(
     val inserted = mutableListOf<Transaction>()
     val updates = mutableListOf<Triple<Long, Long?, String?>>()
     val linkedPairs = mutableListOf<Pair<Long, Long>>()
+    val clearedCategoryIds = mutableListOf<Long>()
 
     override suspend fun insertAll(transactions: List<Transaction>): List<Long> {
         inserted.addAll(transactions)
@@ -133,8 +135,18 @@ internal class FakeTransactionRepository(
 
     override suspend fun getAllNonTransfer(): List<Transaction> = nonTransfer
 
+    override fun observeAllNonTransfer(): Flow<List<Transaction>> = flowOf(nonTransfer)
+
     override suspend fun linkTransfer(idA: Long, idB: Long) {
         linkedPairs.add(idA to idB)
+    }
+
+    override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {}
+
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {}
+
+    override suspend fun clearCategory(categoryId: Long) {
+        clearedCategoryIds.add(categoryId)
     }
 }
 

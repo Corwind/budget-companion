@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import eu.budgetcompanion.app.data.db.AppDatabase
 import eu.budgetcompanion.app.domain.model.Category
-import eu.budgetcompanion.app.domain.model.CategoryType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -35,21 +34,21 @@ class RoomCategoryRepositoryTest {
     }
 
     @Test
-    fun upsertThenGetById_roundTripsAllTypesAndNullParentId() = runTest {
-        for (type in CategoryType.values()) {
-            val id = repository.upsert(Category(name = "Cat-$type", type = type, parentId = null))
+    fun upsertThenGetById_roundTripsNameAndColorAndNullParentId() = runTest {
+        for (color in listOf("#111111", "#222222", "#333333")) {
+            val id = repository.upsert(Category(name = "Cat-$color", color = color, parentId = null))
 
             val loaded = repository.getById(id)
 
-            assertThat(loaded).isEqualTo(Category(id = id, name = "Cat-$type", type = type, parentId = null))
+            assertThat(loaded).isEqualTo(Category(id = id, name = "Cat-$color", color = color, parentId = null))
         }
     }
 
     @Test
     fun upsertThenGetById_roundTripsNonNullParentId() = runTest {
-        val parentId = repository.upsert(Category(name = "Parent", type = CategoryType.NECESSARY))
+        val parentId = repository.upsert(Category(name = "Parent", color = "#111111"))
 
-        val childId = repository.upsert(Category(name = "Child", type = CategoryType.NECESSARY, parentId = parentId))
+        val childId = repository.upsert(Category(name = "Child", color = "#111111", parentId = parentId))
 
         val loaded = repository.getById(childId)
         assertThat(loaded?.parentId).isEqualTo(parentId)
@@ -64,15 +63,15 @@ class RoomCategoryRepositoryTest {
     fun count_reflectsInsertedRows() = runTest {
         assertThat(repository.count()).isEqualTo(0)
 
-        repository.upsert(Category(name = "A", type = CategoryType.INCOME))
-        repository.upsert(Category(name = "B", type = CategoryType.SAVINGS))
+        repository.upsert(Category(name = "A", color = "#111111"))
+        repository.upsert(Category(name = "B", color = "#222222"))
 
         assertThat(repository.count()).isEqualTo(2)
     }
 
     @Test
     fun delete_removesRow() = runTest {
-        val id = repository.upsert(Category(name = "Gone", type = CategoryType.TRANSFER))
+        val id = repository.upsert(Category(name = "Gone", color = "#111111"))
 
         repository.delete(id)
 
@@ -82,9 +81,9 @@ class RoomCategoryRepositoryTest {
 
     @Test
     fun getAll_ordersByName() = runTest {
-        repository.upsert(Category(name = "Zebra", type = CategoryType.UNNECESSARY))
-        repository.upsert(Category(name = "Apple", type = CategoryType.UNNECESSARY))
-        repository.upsert(Category(name = "Mango", type = CategoryType.UNNECESSARY))
+        repository.upsert(Category(name = "Zebra", color = "#111111"))
+        repository.upsert(Category(name = "Apple", color = "#111111"))
+        repository.upsert(Category(name = "Mango", color = "#111111"))
 
         val names = repository.getAll().map { it.name }
 
@@ -93,7 +92,7 @@ class RoomCategoryRepositoryTest {
 
     @Test
     fun observeAll_emitsCurrentData() = runTest {
-        repository.upsert(Category(name = "Solo", type = CategoryType.NECESSARY))
+        repository.upsert(Category(name = "Solo", color = "#111111"))
 
         val emitted = repository.observeAll().first()
 
