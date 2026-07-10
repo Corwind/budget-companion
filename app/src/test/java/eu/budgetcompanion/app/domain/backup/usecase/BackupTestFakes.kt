@@ -56,6 +56,8 @@ class FakeTransactionRepository(private val recorder: CallRecorder? = null) : Tr
     override suspend fun getByAccount(accountId: Long): List<Transaction> =
         store.values.filter { it.accountId == accountId }
 
+    override suspend fun getById(id: Long): Transaction? = store[id]
+
     override fun observeByAccount(accountId: Long) = flow.asStateFlow()
 
     override suspend fun existingDedupKeys(accountId: Long): Set<String> =

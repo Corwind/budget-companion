@@ -22,6 +22,7 @@ private class FakeTransactionRepository(initial: List<Transaction>) : Transactio
     override suspend fun insertAll(transactions: List<Transaction>): List<Long> = emptyList()
     override suspend fun getByAccount(accountId: Long): List<Transaction> =
         transactions.value.filter { it.accountId == accountId }
+    override suspend fun getById(id: Long): Transaction? = transactions.value.firstOrNull { it.id == id }
     override fun observeByAccount(accountId: Long): Flow<List<Transaction>> = flowOf(emptyList())
     override suspend fun existingDedupKeys(accountId: Long): Set<String> = emptySet()
     override suspend fun getUncategorized(accountId: Long): List<Transaction> = emptyList()

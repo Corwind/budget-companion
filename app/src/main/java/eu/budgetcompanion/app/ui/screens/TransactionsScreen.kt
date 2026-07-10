@@ -2,14 +2,19 @@ package eu.budgetcompanion.app.ui.screens
 
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -24,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,13 +37,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.ui.components.FilterButton
 import eu.budgetcompanion.app.ui.format.formatCents
 import eu.budgetcompanion.app.ui.viewmodel.TransactionWithCategory
 import eu.budgetcompanion.app.ui.viewmodel.TransactionsViewModel
+import eu.budgetcompanion.app.ui.viewmodel.resolveMerchantOrTransferInfo
 
 private const val UNCATEGORIZED_OPTION = "Uncategorized"
 
@@ -46,6 +55,7 @@ private const val UNCATEGORIZED_OPTION = "Uncategorized"
 fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var detailItem by remember { mutableStateOf<TransactionWithCategory?>(null) }
 
     Column(modifier = modifier.padding(16.dp)) {
         FilterButton(
@@ -130,10 +140,76 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
                         isSelected = item.transaction.id in state.selectedIds,
                         onSelect = { viewModel.toggleSelected(item.transaction.id) },
                         onLongPress = { viewModel.enterSelectionMode(item.transaction.id) },
+                        onClick = { detailItem = item },
                     )
                 }
             }
         }
+    }
+
+    detailItem?.let { item ->
+        TransactionDetailDialog(
+            item = item,
+            viewModel = viewModel,
+            onDismiss = { detailItem = null },
+        )
+    }
+}
+
+@Composable
+private fun TransactionDetailDialog(
+    item: TransactionWithCategory,
+    viewModel: TransactionsViewModel,
+    onDismiss: () -> Unit,
+) {
+    val transaction = item.transaction
+    var transferAccountName by remember(transaction.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(transaction.id) {
+        transferAccountName = viewModel.resolveTransferAccountName(transaction)
+    }
+
+    val merchantOrTransferInfo = resolveMerchantOrTransferInfo(transaction, transferAccountName)
+    val categoryColor = remember(item.categoryColor) { Color(AndroidColor.parseColor(item.categoryColor)) }
+    val needsWantsLabel = when (transaction.needsWantsTag) {
+        NeedsWants.NEEDS -> "Needs"
+        NeedsWants.WANTS -> "Wants"
+        null -> "Not tagged"
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Transaction details") },
+        text = {
+            Column {
+                DetailRow(label = "Reference", value = transaction.rawDescription)
+                DetailRow(label = "Amount", value = formatCents(transaction.amountCents))
+                DetailRow(label = merchantOrTransferInfo.label, value = merchantOrTransferInfo.value)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(categoryColor),
+                    )
+                    Text(text = "  ${item.categoryName}", style = MaterialTheme.typography.bodyMedium)
+                }
+                DetailRow(label = "Needs / Wants", value = needsWantsLabel)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        },
+    )
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Column(modifier = Modifier.padding(bottom = 8.dp)) {
+        Text(text = label, style = MaterialTheme.typography.labelSmall)
+        Text(text = value, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -145,12 +221,13 @@ private fun TransactionRow(
     isSelected: Boolean,
     onSelect: () -> Unit,
     onLongPress: () -> Unit,
+    onClick: () -> Unit,
 ) {
     val transaction = item.transaction
     val categoryColor = remember(item.categoryColor) { Color(AndroidColor.parseColor(item.categoryColor)) }
     Card(
         modifier = Modifier.fillMaxWidth().combinedClickable(
-            onClick = { if (selectionMode) onSelect() },
+            onClick = { if (selectionMode) onSelect() else onClick() },
             onLongClick = onLongPress,
         ),
         colors = CardDefaults.cardColors(containerColor = categoryColor.copy(alpha = 0.15f)),

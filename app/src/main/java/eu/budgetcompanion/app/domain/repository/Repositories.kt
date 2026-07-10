@@ -20,6 +20,8 @@ interface AccountRepository {
 interface TransactionRepository {
     suspend fun insertAll(transactions: List<Transaction>): List<Long>
     suspend fun getByAccount(accountId: Long): List<Transaction>
+    /** A single transaction by id, regardless of account or current filters — e.g. to resolve a transfer's paired transaction. */
+    suspend fun getById(id: Long): Transaction?
     fun observeByAccount(accountId: Long): Flow<List<Transaction>>
     /** All dedup keys already stored for an account, for per-transaction dedup. */
     suspend fun existingDedupKeys(accountId: Long): Set<String>
