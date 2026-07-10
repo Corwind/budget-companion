@@ -132,6 +132,7 @@ class AppContainer(private val database: AppDatabase) {
             ruleEngine = categoryRuleEngine,
             ruleRepository = categoryRuleRepository,
             detectTransfers = detectTransfersUseCase,
+            categorizeTransactions = categorizeTransactionsUseCase,
         )
     }
 

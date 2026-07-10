@@ -48,6 +48,11 @@ private class StubParser(private val result: ParseResult) : StatementParser {
     override fun parse(bytes: ByteArray, profile: BankProfile): ParseResult = result
 }
 
+/** No-op stand-in — this test exercises transfer detection/reporting, not classifier categorization. */
+private class NoOpCategorizeTransactionsUseCase : CategorizeTransactionsUseCase {
+    override suspend fun categorizeUncategorized(accountId: Long): Int = 0
+}
+
 /**
  * Exercises the real Phase 9 "import auto-detection" pipeline end-to-end — two separate real
  * [DefaultImportStatementUseCase.import] calls (as if the user imported a checking export, then a
@@ -107,6 +112,7 @@ class FullImportTransferReportingPipelineTest {
             ruleEngine = DefaultCategoryRuleEngine(),
             ruleRepository = ruleRepository,
             detectTransfers = detectTransfers,
+            categorizeTransactions = NoOpCategorizeTransactionsUseCase(),
         )
         checkingImport.import(ImportRequest(accountId = checking, fileName = "checking.csv", bytes = "checking-export".toByteArray(), profile = profile))
 
@@ -129,6 +135,7 @@ class FullImportTransferReportingPipelineTest {
             ruleEngine = DefaultCategoryRuleEngine(),
             ruleRepository = ruleRepository,
             detectTransfers = detectTransfers,
+            categorizeTransactions = NoOpCategorizeTransactionsUseCase(),
         )
         savingsImport.import(ImportRequest(accountId = savings, fileName = "savings.csv", bytes = "savings-export".toByteArray(), profile = profile))
 
