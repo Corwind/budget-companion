@@ -9,6 +9,7 @@ import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -130,6 +131,25 @@ class RoomTransactionRepositoryTest {
     }
 
     @Test
+    fun getById_returnsTheMatchingTransaction() = runTest {
+        val ids = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = -500, rawDescription = "one", dedupKey = "1"),
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 2), amountCents = -600, rawDescription = "two", dedupKey = "2"),
+            ),
+        )
+
+        val loaded = repository.getById(ids[1])
+
+        assertThat(loaded?.rawDescription).isEqualTo("two")
+    }
+
+    @Test
+    fun getById_returnsNullWhenNoTransactionHasThatId() = runTest {
+        assertThat(repository.getById(999L)).isNull()
+    }
+
+    @Test
     fun getByAccount_filtersByAccount() = runTest {
         val otherAccount = RoomAccountRepository(db.accountDao())
             .upsert(Account(name = "Other", type = AccountType.CASH))
@@ -185,8 +205,8 @@ class RoomTransactionRepositoryTest {
                 Transaction(accountId = otherAccount, date = LocalDate.of(2026, 1, 3), amountCents = 3, rawDescription = "tagged-other", dedupKey = "3"),
             ),
         )
-        repository.setNeedsWantsTag(ids[0], NeedsWants.NEEDS)
-        repository.setNeedsWantsTag(ids[2], NeedsWants.WANTS)
+        repository.setNeedsWantsTag(ids[0], NeedsWants.NEEDS, manuallySet = true)
+        repository.setNeedsWantsTag(ids[2], NeedsWants.WANTS, manuallySet = true)
 
         val tagged = repository.getAllNeedsWantsTagged()
 
@@ -194,5 +214,75 @@ class RoomTransactionRepositoryTest {
             "tagged-here" to NeedsWants.NEEDS,
             "tagged-other" to NeedsWants.WANTS,
         )
+    }
+
+    @Test
+    fun insertThenGet_roundTripsNonNullBookedAt() = runTest {
+        val bookedAt = LocalDateTime.of(2026, 2, 15, 8, 42, 30)
+        val id = repository.insertAll(
+            listOf(
+                Transaction(
+                    accountId = accountId,
+                    date = LocalDate.of(2026, 2, 15),
+                    bookedAt = bookedAt,
+                    amountCents = -100,
+                    rawDescription = "x",
+                    dedupKey = "k",
+                ),
+            ),
+        ).single()
+
+        val loaded = repository.getByAccount(accountId).single { it.id == id }
+
+        assertThat(loaded.bookedAt).isEqualTo(bookedAt)
+    }
+
+    @Test
+    fun insertThenGet_roundTripsNullBookedAt() = runTest {
+        val id = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 2, 15), amountCents = -100, rawDescription = "x", dedupKey = "k"),
+            ),
+        ).single()
+
+        val loaded = repository.getByAccount(accountId).single { it.id == id }
+
+        assertThat(loaded.bookedAt).isNull()
+    }
+
+    @Test
+    fun insertThenGet_roundTripsCategoryAndNeedsWantsManuallySetFlags() = runTest {
+        val id = repository.insertAll(
+            listOf(
+                Transaction(
+                    accountId = accountId,
+                    date = LocalDate.of(2026, 2, 15),
+                    amountCents = -100,
+                    rawDescription = "x",
+                    dedupKey = "k",
+                    categoryManuallySet = true,
+                    needsWantsManuallySet = true,
+                ),
+            ),
+        ).single()
+
+        val loaded = repository.getByAccount(accountId).single { it.id == id }
+
+        assertThat(loaded.categoryManuallySet).isTrue()
+        assertThat(loaded.needsWantsManuallySet).isTrue()
+    }
+
+    @Test
+    fun insertThenGet_manualFlagsDefaultToFalse() = runTest {
+        val id = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 2, 15), amountCents = -100, rawDescription = "x", dedupKey = "k"),
+            ),
+        ).single()
+
+        val loaded = repository.getByAccount(accountId).single { it.id == id }
+
+        assertThat(loaded.categoryManuallySet).isFalse()
+        assertThat(loaded.needsWantsManuallySet).isFalse()
     }
 }

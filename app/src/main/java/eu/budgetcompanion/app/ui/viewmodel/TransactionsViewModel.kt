@@ -130,11 +130,19 @@ class TransactionsViewModel(
         }
     }
 
+    /** The name of the account on the other side of [transaction]'s transfer pair, or null if it isn't a resolvable transfer. */
+    suspend fun resolveTransferAccountName(transaction: Transaction): String? {
+        val pairId = transaction.transferPairId
+        if (!transaction.isTransfer || pairId == null) return null
+        val paired = transactionRepository.getById(pairId) ?: return null
+        return accountRepository.getById(paired.accountId)?.name
+    }
+
     fun applyNeedsWantsToSelected(tag: NeedsWants?) {
         val ids = _uiState.value.selectedIds.toList()
         if (ids.isEmpty()) return
         viewModelScope.launch {
-            ids.forEach { transactionRepository.setNeedsWantsTag(it, tag) }
+            ids.forEach { transactionRepository.setNeedsWantsTag(it, tag, manuallySet = true) }
             clearSelection()
         }
     }

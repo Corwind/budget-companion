@@ -39,7 +39,7 @@ class RoomTransactionTransferTest {
     }
 
     @Test
-    fun getAllNonTransfer_excludesTransferRowsAndOrdersByDateThenId() = runTest {
+    fun getAllNonTransfer_excludesTransferRowsAndOrdersMostRecentFirst() = runTest {
         val otherAccount = RoomAccountRepository(db.accountDao())
             .upsert(Account(name = "Savings", type = AccountType.SAVINGS))
 
@@ -54,7 +54,8 @@ class RoomTransactionTransferTest {
 
         val result = repository.getAllNonTransfer()
 
-        assertThat(result.map { it.rawDescription }).containsExactly("b", "a", "c").inOrder()
+        // Most-recent-first: same-date ties ("a"/"c") broken by id descending.
+        assertThat(result.map { it.rawDescription }).containsExactly("c", "a", "b").inOrder()
         assertThat(result.map { it.id }).doesNotContain(ids[3])
     }
 

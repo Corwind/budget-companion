@@ -22,9 +22,11 @@ private class FakeTransactionRepository(initial: List<Transaction>) : Transactio
     override suspend fun insertAll(transactions: List<Transaction>): List<Long> = emptyList()
     override suspend fun getByAccount(accountId: Long): List<Transaction> =
         transactions.value.filter { it.accountId == accountId }
+    override suspend fun getById(id: Long): Transaction? = transactions.value.firstOrNull { it.id == id }
     override fun observeByAccount(accountId: Long): Flow<List<Transaction>> = flowOf(emptyList())
     override suspend fun existingDedupKeys(accountId: Long): Set<String> = emptySet()
     override suspend fun getUncategorized(accountId: Long): List<Transaction> = emptyList()
+    override suspend fun getAutoCategorizable(accountId: Long): List<Transaction> = emptyList()
     override suspend fun getAllCategorized(): List<Transaction> = transactions.value.filter { it.categoryId != null }
     override suspend fun getAllNeedsWantsTagged(): List<Transaction> = transactions.value.filter { it.needsWantsTag != null }
     override suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?) {}
@@ -33,7 +35,7 @@ private class FakeTransactionRepository(initial: List<Transaction>) : Transactio
         transactions.map { list -> list.filter { !it.isTransfer } }
     override suspend fun linkTransfer(idA: Long, idB: Long) {}
     override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {}
-    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {}
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?, manuallySet: Boolean) {}
     override suspend fun clearCategory(categoryId: Long) {}
 }
 
@@ -194,7 +196,25 @@ class DefaultReportingTest {
 
         assertThat(breakdown.needsCents).isEqualTo(30_00L)
         assertThat(breakdown.wantsCents).isEqualTo(5_00L)
-        assertThat(breakdown.untaggedCents).isEqualTo(400_00L)
+        // Incoming money (tx 5, salary) is never spending and must not be lumped into untagged.
+        assertThat(breakdown.untaggedCents).isEqualTo(100_00L)
+    }
+
+    @Test
+    fun `needs wants breakdown excludes incoming money even when explicitly tagged`() = runTest {
+        val txs = listOf(
+            tx(1, amountCents = -10_00, needsWantsTag = NeedsWants.NEEDS),
+            // A refund or salary tagged NEEDS/WANTS by mistake (or a future automatic pass) must
+            // still be excluded: spending is only ever about money going out.
+            tx(2, amountCents = 500_00, needsWantsTag = NeedsWants.NEEDS),
+            tx(3, amountCents = 200_00, needsWantsTag = NeedsWants.WANTS),
+            tx(4, amountCents = 50_00, needsWantsTag = null),
+        )
+        val breakdown = reporting(txs).needsWantsBreakdown(ReportScope()).first()
+
+        assertThat(breakdown.needsCents).isEqualTo(10_00L)
+        assertThat(breakdown.wantsCents).isEqualTo(0L)
+        assertThat(breakdown.untaggedCents).isEqualTo(0L)
     }
 
     @Test

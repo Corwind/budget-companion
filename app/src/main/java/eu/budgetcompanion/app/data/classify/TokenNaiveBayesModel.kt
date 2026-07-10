@@ -1,13 +1,53 @@
 package eu.budgetcompanion.app.data.classify
 
+import kotlin.math.abs
 import kotlin.math.ln
+import kotlin.math.roundToLong
 
 private const val MIN_TRAINING_EXAMPLES = 5
 
 /** Minimum log-likelihood margin the top label must have over the runner-up to be trusted. */
 private const val MIN_CONFIDENCE_MARGIN = 1.0
 
-private val TOKEN_SPLIT_REGEX = Regex("[^a-z0-9]+")
+/**
+ * Splits on anything that is not a Unicode letter or digit. Using `\p{L}`/`\p{N}` (rather than the
+ * ASCII-only `[a-z0-9]`) is essential for French bank text: accented letters (é, è, à, ç, ô, ï...)
+ * are letters, not separators, so "épicerie" stays one token instead of fragmenting into "picerie"
+ * or similar at the accent.
+ */
+private val TOKEN_SPLIT_REGEX = Regex("[^\\p{L}\\p{N}]+")
+
+/**
+ * Common French function words plus a few bank-statement boilerplate terms (card/transfer jargon
+ * that appears on nearly every line, regardless of category, and would otherwise dilute the
+ * merchant/category signal). Lowercase, matching the tokenizer's output.
+ */
+private val FRENCH_STOPWORDS = setOf(
+    "le", "la", "les", "l", "de", "des", "du", "un", "une", "et", "ou", "pour", "avec", "chez",
+    "vers", "par", "sur", "dans", "au", "aux", "ce", "cet", "cette", "ces", "mon", "ma", "mes",
+    "ton", "ta", "tes", "son", "sa", "ses", "notre", "nos", "votre", "vos", "leur", "leurs",
+    "carte", "paiement", "virement", "prelevement", "prélèvement", "vir", "cb", "sepa", "inst",
+    "ref", "reference", "référence",
+)
+
+/**
+ * Coarse amount signal so near-identical recurring transactions (same/similar amount, different
+ * merchant text noise) reinforce each other during training and prediction. The absolute amount
+ * (in whole euros) is rounded to the nearest 5€ bucket and emitted as a synthetic token, e.g. an
+ * amount of -47.20€ or 52.00€ both become "amtband50" — sharing that token with any other
+ * transaction in the same bucket regardless of description overlap.
+ */
+private const val AMOUNT_BUCKET_WIDTH_EUROS = 5L
+
+internal fun amountBucketToken(amountCents: Long): String {
+    val absEuros = abs(amountCents) / 100.0
+    val bucket = (absEuros / AMOUNT_BUCKET_WIDTH_EUROS).roundToLong() * AMOUNT_BUCKET_WIDTH_EUROS
+    return "amtband$bucket"
+}
+
+private val AMOUNT_BUCKET_TOKEN_REGEX = Regex("^amtband\\d+$")
+
+private fun isAmountBucketToken(token: String): Boolean = AMOUNT_BUCKET_TOKEN_REGEX.matches(token)
 
 /**
  * Label-agnostic multinomial Naive Bayes over tokenized merchant+description text, with Laplace
@@ -52,7 +92,11 @@ internal class TokenNaiveBayesModel<L : Any> {
         if (tokens.isEmpty()) return null
         // With zero overlap with anything seen in training, smoothing alone can still make an
         // arbitrary label look "best" (especially with only one trained label) — refuse to guess.
-        if (tokens.none { it in vocabulary }) return null
+        // The synthetic amount-bucket token (see [amountBucketToken]) is deliberately excluded from
+        // this check: two transactions sharing only an amount bucket and nothing else meaningful
+        // must not, by itself, count as "seen this before" — it is a reinforcing signal on top of
+        // real text overlap, not a substitute for it.
+        if (tokens.none { it in vocabulary && !isAmountBucketToken(it) }) return null
 
         val vocabSize = vocabulary.size
         val scores = docCountByLabel.keys.associateWith { label ->
@@ -74,13 +118,28 @@ internal class TokenNaiveBayesModel<L : Any> {
         return best.key
     }
 
-    private fun tokenize(text: String): List<String> =
-        text
-            .lowercase()
-            .split(TOKEN_SPLIT_REGEX)
-            .filter { it.length >= 2 }
+    private fun tokenize(text: String): List<String> = tokenizeText(text)
 }
+
+/**
+ * Unicode-aware tokenizer shared by training and prediction (both must agree on tokens for a
+ * token to ever match). Lowercases, splits on non-letter/non-digit runs, drops very short tokens
+ * and French stopwords.
+ */
+internal fun tokenizeText(text: String): List<String> =
+    text
+        .lowercase()
+        .split(TOKEN_SPLIT_REGEX)
+        .filter { it.length >= 2 && it !in FRENCH_STOPWORDS }
 
 /** Joins description and merchant into the single text blob the model tokenizes. */
 internal fun joinDescriptionAndMerchant(description: String, merchant: String?): String =
     listOfNotNull(description, merchant).joinToString(" ")
+
+/**
+ * The full feature text the model trains/predicts on: description + merchant + a synthetic
+ * amount-bucket token (see [amountBucketToken]) appended as an extra word so it tokenizes cleanly
+ * alongside the text tokens.
+ */
+internal fun buildFeatureText(description: String, merchant: String?, amountCents: Long): String =
+    "${joinDescriptionAndMerchant(description, merchant)} ${amountBucketToken(amountCents)}"

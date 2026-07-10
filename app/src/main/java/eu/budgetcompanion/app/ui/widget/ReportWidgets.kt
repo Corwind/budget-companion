@@ -1,13 +1,10 @@
 package eu.budgetcompanion.app.ui.widget
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +17,7 @@ import eu.budgetcompanion.app.domain.report.CategorySpending
 import eu.budgetcompanion.app.domain.report.MonthlySummary
 import eu.budgetcompanion.app.domain.report.NeedsWantsBreakdown
 import eu.budgetcompanion.app.ui.chart.BarChart
+import eu.budgetcompanion.app.ui.chart.BarEntry
 import eu.budgetcompanion.app.ui.chart.PieChart
 import eu.budgetcompanion.app.ui.chart.PieSlice
 import eu.budgetcompanion.app.ui.format.formatCents
@@ -51,17 +49,11 @@ fun BarCategoryWidget(categoryBreakdown: List<CategorySpending>) {
         return
     }
     BarChart(
-        values = categoryBreakdown.map { it.totalCents / 100f },
+        entries = categoryBreakdown.map {
+            BarEntry(it.categoryName, it.totalCents / 100f, parseColor(it.categoryColor))
+        },
         modifier = Modifier.fillMaxWidth().height(200.dp),
     )
-    Column {
-        categoryBreakdown.forEach { spending ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ColorSwatch(parseColor(spending.categoryColor))
-                Text(text = spending.categoryName, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
 }
 
 @Composable
@@ -151,9 +143,4 @@ private fun LabelValueRow(label: String, value: String) {
         Text(text = label)
         Text(text = value)
     }
-}
-
-@Composable
-private fun ColorSwatch(color: Color) {
-    Box(modifier = Modifier.size(12.dp).background(color))
 }

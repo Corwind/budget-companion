@@ -88,7 +88,7 @@ class DefaultReporting(
             var needsCents = 0L
             var wantsCents = 0L
             var untaggedCents = 0L
-            for (tx in txs) {
+            for (tx in txs.filter { it.amountCents < 0 }) {
                 val amount = abs(tx.amountCents)
                 when (tx.needsWantsTag) {
                     NeedsWants.NEEDS -> needsCents += amount

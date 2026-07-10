@@ -6,6 +6,7 @@ import com.google.common.truth.Truth.assertThat
 import eu.budgetcompanion.app.data.db.AppDatabase
 import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.AccountType
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
@@ -66,6 +67,34 @@ class RoomTransactionCategorizationTest {
     }
 
     @Test
+    fun getAutoCategorizable_includesNeverCategorizedAndPreviouslyAutoAssignedRows() = runTest {
+        val ids = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "never-categorized", categoryId = null, dedupKey = "1"),
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 2, 1), amountCents = 2, rawDescription = "auto-assigned", categoryId = 5L, categoryManuallySet = false, dedupKey = "2"),
+            ),
+        )
+
+        val autoCategorizable = repository.getAutoCategorizable(accountId)
+
+        assertThat(autoCategorizable.map { it.id }).containsExactly(ids[1], ids[0]).inOrder()
+    }
+
+    @Test
+    fun getAutoCategorizable_excludesManuallyCategorizedRows() = runTest {
+        val ids = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "manually-categorized", categoryId = 5L, categoryManuallySet = true, dedupKey = "1"),
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 2), amountCents = 2, rawDescription = "never-categorized", categoryId = null, dedupKey = "2"),
+            ),
+        )
+
+        val autoCategorizable = repository.getAutoCategorizable(accountId)
+
+        assertThat(autoCategorizable.map { it.id }).containsExactly(ids[1])
+    }
+
+    @Test
     fun updateCategorization_setsCategoryIdAndNormalizedMerchant() = runTest {
         val id = repository.insertAll(
             listOf(
@@ -93,5 +122,65 @@ class RoomTransactionCategorizationTest {
         val reloaded = repository.getByAccount(accountId).single { it.id == id }
         assertThat(reloaded.categoryId).isNull()
         assertThat(reloaded.normalizedMerchant).isNull()
+    }
+
+    @Test
+    fun updateCategorization_automaticPath_neverSetsCategoryManuallySet() = runTest {
+        val id = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "x", dedupKey = "1"),
+            ),
+        ).single()
+
+        repository.updateCategorization(id, categoryId = 9L, normalizedMerchant = "Starbucks")
+
+        val reloaded = repository.getByAccount(accountId).single { it.id == id }
+        assertThat(reloaded.categoryManuallySet).isFalse()
+    }
+
+    @Test
+    fun bulkSetCategory_marksAffectedRowsAsManuallySet() = runTest {
+        val ids = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "a", dedupKey = "1"),
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 2), amountCents = 2, rawDescription = "b", dedupKey = "2"),
+            ),
+        )
+
+        repository.bulkSetCategory(ids, 4L)
+
+        val reloaded = repository.getByAccount(accountId)
+        assertThat(reloaded.all { it.categoryManuallySet }).isTrue()
+        assertThat(reloaded.all { it.categoryId == 4L }).isTrue()
+    }
+
+    @Test
+    fun setNeedsWantsTag_manualCall_setsNeedsWantsManuallySet() = runTest {
+        val id = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "a", dedupKey = "1"),
+            ),
+        ).single()
+
+        repository.setNeedsWantsTag(id, NeedsWants.NEEDS, manuallySet = true)
+
+        val reloaded = repository.getByAccount(accountId).single()
+        assertThat(reloaded.needsWantsTag).isEqualTo(NeedsWants.NEEDS)
+        assertThat(reloaded.needsWantsManuallySet).isTrue()
+    }
+
+    @Test
+    fun setNeedsWantsTag_automaticCall_doesNotSetNeedsWantsManuallySet() = runTest {
+        val id = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "a", dedupKey = "1"),
+            ),
+        ).single()
+
+        repository.setNeedsWantsTag(id, NeedsWants.WANTS, manuallySet = false)
+
+        val reloaded = repository.getByAccount(accountId).single()
+        assertThat(reloaded.needsWantsTag).isEqualTo(NeedsWants.WANTS)
+        assertThat(reloaded.needsWantsManuallySet).isFalse()
     }
 }

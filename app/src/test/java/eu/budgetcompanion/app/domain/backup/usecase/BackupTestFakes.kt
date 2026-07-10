@@ -56,6 +56,8 @@ class FakeTransactionRepository(private val recorder: CallRecorder? = null) : Tr
     override suspend fun getByAccount(accountId: Long): List<Transaction> =
         store.values.filter { it.accountId == accountId }
 
+    override suspend fun getById(id: Long): Transaction? = store[id]
+
     override fun observeByAccount(accountId: Long) = flow.asStateFlow()
 
     override suspend fun existingDedupKeys(accountId: Long): Set<String> =
@@ -63,6 +65,9 @@ class FakeTransactionRepository(private val recorder: CallRecorder? = null) : Tr
 
     override suspend fun getUncategorized(accountId: Long): List<Transaction> =
         store.values.filter { it.accountId == accountId && it.categoryId == null }
+
+    override suspend fun getAutoCategorizable(accountId: Long): List<Transaction> =
+        store.values.filter { it.accountId == accountId && !it.categoryManuallySet }
 
     override suspend fun getAllCategorized(): List<Transaction> = store.values.filter { it.categoryId != null }
 
@@ -82,11 +87,11 @@ class FakeTransactionRepository(private val recorder: CallRecorder? = null) : Tr
     }
 
     override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {
-        ids.forEach { id -> store[id]?.let { store[id] = it.copy(categoryId = categoryId) } }
+        ids.forEach { id -> store[id]?.let { store[id] = it.copy(categoryId = categoryId, categoryManuallySet = true) } }
     }
 
-    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {
-        store[id]?.let { store[id] = it.copy(needsWantsTag = tag) }
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?, manuallySet: Boolean) {
+        store[id]?.let { store[id] = it.copy(needsWantsTag = tag, needsWantsManuallySet = manuallySet) }
     }
 
     override suspend fun clearCategory(categoryId: Long) {

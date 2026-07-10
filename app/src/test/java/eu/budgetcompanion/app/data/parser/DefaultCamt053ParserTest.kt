@@ -2,6 +2,7 @@ package eu.budgetcompanion.app.data.parser
 
 import com.google.common.truth.Truth.assertThat
 import java.time.LocalDate
+import java.time.LocalDateTime
 import org.junit.Test
 
 class DefaultCamt053ParserTest {
@@ -128,6 +129,47 @@ class DefaultCamt053ParserTest {
 
         assertThat(result.errors).isEmpty()
         assertThat(result.transactions[0].date).isEqualTo(LocalDate.of(2024, 5, 20))
+    }
+
+    @Test
+    fun `DtTm with a real time component captures bookedAt`() {
+        val xml = entryXml(
+            amt = "10.00",
+            ind = "CRDT",
+            dateBlock = "<BookgDt><DtTm>2024-05-20T14:30:00+01:00</DtTm></BookgDt>",
+        )
+
+        val result = parser.parse(xml)
+
+        assertThat(result.errors).isEmpty()
+        assertThat(result.transactions[0].bookedAt).isEqualTo(LocalDateTime.of(2024, 5, 20, 14, 30, 0))
+    }
+
+    @Test
+    fun `DtTm without an offset still captures bookedAt`() {
+        val xml = entryXml(
+            amt = "10.00",
+            ind = "CRDT",
+            dateBlock = "<BookgDt><DtTm>2024-05-20T09:15:30</DtTm></BookgDt>",
+        )
+
+        val result = parser.parse(xml)
+
+        assertThat(result.transactions[0].bookedAt).isEqualTo(LocalDateTime.of(2024, 5, 20, 9, 15, 30))
+    }
+
+    @Test
+    fun `date-only Dt leaves bookedAt null`() {
+        val xml = entryXml(
+            amt = "10.00",
+            ind = "CRDT",
+            dateBlock = "<BookgDt><Dt>2024-05-20</Dt></BookgDt>",
+        )
+
+        val result = parser.parse(xml)
+
+        assertThat(result.transactions[0].date).isEqualTo(LocalDate.of(2024, 5, 20))
+        assertThat(result.transactions[0].bookedAt).isNull()
     }
 
     @Test

@@ -114,12 +114,15 @@ internal class FakeTransactionRepository(
     var nonTransfer: List<Transaction> = emptyList(),
     var categorized: List<Transaction> = emptyList(),
     var needsWantsTagged: List<Transaction> = emptyList(),
+    /** Defaults to [uncategorized] so existing callers that only set that keep working unchanged. */
+    private val autoCategorizable: List<Transaction>? = null,
 ) : TransactionRepository {
     val inserted = mutableListOf<Transaction>()
     val updates = mutableListOf<Triple<Long, Long?, String?>>()
     val linkedPairs = mutableListOf<Pair<Long, Long>>()
     val clearedCategoryIds = mutableListOf<Long>()
     val needsWantsTagUpdates = mutableListOf<Pair<Long, NeedsWants?>>()
+    val needsWantsManualFlags = mutableListOf<Boolean>()
 
     override suspend fun insertAll(transactions: List<Transaction>): List<Long> {
         inserted.addAll(transactions)
@@ -128,11 +131,16 @@ internal class FakeTransactionRepository(
 
     override suspend fun getByAccount(accountId: Long): List<Transaction> = emptyList()
 
+    override suspend fun getById(id: Long): Transaction? =
+        (inserted + nonTransfer + categorized + needsWantsTagged).firstOrNull { it.id == id }
+
     override fun observeByAccount(accountId: Long): Flow<List<Transaction>> = flowOf(emptyList())
 
     override suspend fun existingDedupKeys(accountId: Long): Set<String> = existingKeys
 
     override suspend fun getUncategorized(accountId: Long): List<Transaction> = uncategorized
+
+    override suspend fun getAutoCategorizable(accountId: Long): List<Transaction> = autoCategorizable ?: uncategorized
 
     override suspend fun getAllCategorized(): List<Transaction> = categorized
 
@@ -152,8 +160,9 @@ internal class FakeTransactionRepository(
 
     override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {}
 
-    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?, manuallySet: Boolean) {
         needsWantsTagUpdates.add(id to tag)
+        needsWantsManualFlags.add(manuallySet)
     }
 
     override suspend fun clearCategory(categoryId: Long) {
@@ -170,7 +179,7 @@ internal class FakeTransactionClassifier(
         trainCalls.add(labeled)
     }
 
-    override fun predict(description: String, merchant: String?): Long? = predictions[description]
+    override fun predict(description: String, merchant: String?, amountCents: Long): Long? = predictions[description]
 }
 
 internal class FakeNeedsWantsClassifier(
@@ -182,7 +191,7 @@ internal class FakeNeedsWantsClassifier(
         trainCalls.add(labeled)
     }
 
-    override fun predict(description: String, merchant: String?): NeedsWants? = predictions[description]
+    override fun predict(description: String, merchant: String?, amountCents: Long): NeedsWants? = predictions[description]
 }
 
 internal class FakeImportBatchRepository(
@@ -243,12 +252,27 @@ internal class FakeTransferDetector(
 
 internal class FakeDetectTransfersUseCase(
     var result: TransferDetectionResult = TransferDetectionResult(emptyList(), emptyList()),
+    private val callOrder: MutableList<String>? = null,
 ) : DetectTransfersUseCase {
     var calls: Int = 0
 
     override suspend fun detectAndAutoLink(): TransferDetectionResult {
         calls++
+        callOrder?.add("detectTransfers")
         return result
+    }
+}
+
+internal class FakeCategorizeTransactionsUseCase(
+    var returnValue: Int = 0,
+    private val callOrder: MutableList<String>? = null,
+) : CategorizeTransactionsUseCase {
+    val calls = mutableListOf<Long>()
+
+    override suspend fun categorizeUncategorized(accountId: Long): Int {
+        calls.add(accountId)
+        callOrder?.add("categorize")
+        return returnValue
     }
 }
 

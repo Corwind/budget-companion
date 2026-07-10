@@ -171,7 +171,7 @@ class DefaultCategorizeTransactionsUseCaseTest {
 
     @Test
     fun categorizeUncategorized_neverOverwritesAnAlreadyManuallyTaggedTransaction() = runTest {
-        val alreadyTagged = tx(1, "uber trip").copy(needsWantsTag = NeedsWants.NEEDS)
+        val alreadyTagged = tx(1, "uber trip").copy(needsWantsTag = NeedsWants.NEEDS, needsWantsManuallySet = true)
         val txRepo = FakeTransactionRepository(uncategorized = listOf(alreadyTagged))
         val needsWantsClassifier = FakeNeedsWantsClassifier(predictions = mapOf("uber trip" to NeedsWants.WANTS))
         val useCase = DefaultCategorizeTransactionsUseCase(
@@ -182,6 +182,75 @@ class DefaultCategorizeTransactionsUseCaseTest {
         useCase.categorizeUncategorized(accountId = 1L)
 
         assertThat(txRepo.needsWantsTagUpdates).isEmpty()
+    }
+
+    @Test
+    fun categorizeUncategorized_mayOverwriteAPreviouslyAutomaticTag_whenNotManuallySet() = runTest {
+        val automaticallyTagged = tx(1, "uber trip").copy(needsWantsTag = NeedsWants.NEEDS, needsWantsManuallySet = false)
+        val txRepo = FakeTransactionRepository(uncategorized = listOf(automaticallyTagged))
+        val needsWantsClassifier = FakeNeedsWantsClassifier(predictions = mapOf("uber trip" to NeedsWants.WANTS))
+        val useCase = DefaultCategorizeTransactionsUseCase(
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(rules = emptyList()), txRepo,
+            FakeTransactionClassifier(), needsWantsClassifier,
+        )
+
+        useCase.categorizeUncategorized(accountId = 1L)
+
+        assertThat(txRepo.needsWantsTagUpdates).containsExactly(1L to NeedsWants.WANTS)
+        assertThat(txRepo.needsWantsManualFlags).containsExactly(false)
+    }
+
+    @Test
+    fun categorizeUncategorized_neverTouchesAManuallyCategorizedTransactionEvenIfARuleOrClassifierWouldDisagree() = runTest {
+        // The manually-categorized transaction is deliberately absent from getAutoCategorizable's
+        // result (mirroring the real Room query, which excludes categoryManuallySet == true rows) —
+        // proving the use case only ever iterates what that method returns.
+        val txRepo = FakeTransactionRepository(autoCategorizable = emptyList())
+        val engine = FakeCategoryRuleEngine(matches = mapOf("UNKNOWN" to 5L))
+        val classifier = FakeTransactionClassifier(predictions = mapOf("unknown" to 99L))
+        val useCase = DefaultCategorizeTransactionsUseCase(
+            FakeNormalizer(), engine, FakeCategoryRuleRepository(rules = listOf(SOME_RULE)), txRepo, classifier,
+            FakeNeedsWantsClassifier(),
+        )
+
+        val count = useCase.categorizeUncategorized(accountId = 1L)
+
+        assertThat(count).isEqualTo(0)
+        assertThat(txRepo.updates).isEmpty()
+    }
+
+    @Test
+    fun categorizeUncategorized_mayChangeAPreviouslyAutoAssignedCategory_whenNotManuallySet() = runTest {
+        val previouslyAutoAssigned = tx(1, "unknown").copy(categoryId = 3L, categoryManuallySet = false)
+        val txRepo = FakeTransactionRepository(autoCategorizable = listOf(previouslyAutoAssigned))
+        val engine = FakeCategoryRuleEngine(matches = emptyMap())
+        val classifier = FakeTransactionClassifier(predictions = mapOf("unknown" to 42L))
+        val useCase = DefaultCategorizeTransactionsUseCase(
+            FakeNormalizer(), engine, FakeCategoryRuleRepository(rules = listOf(SOME_RULE)), txRepo, classifier,
+            FakeNeedsWantsClassifier(),
+        )
+
+        val count = useCase.categorizeUncategorized(accountId = 1L)
+
+        assertThat(count).isEqualTo(1)
+        assertThat(txRepo.updates).containsExactly(Triple(1L, 42L, "UNKNOWN"))
+    }
+
+    @Test
+    fun categorizeUncategorized_stillCategorizesATransactionWithNoCategoryAtAll_regression() = runTest {
+        val neverCategorized = tx(1, "unknown").copy(categoryId = null, categoryManuallySet = false)
+        val txRepo = FakeTransactionRepository(autoCategorizable = listOf(neverCategorized))
+        val engine = FakeCategoryRuleEngine(matches = emptyMap())
+        val classifier = FakeTransactionClassifier(predictions = mapOf("unknown" to 42L))
+        val useCase = DefaultCategorizeTransactionsUseCase(
+            FakeNormalizer(), engine, FakeCategoryRuleRepository(rules = listOf(SOME_RULE)), txRepo, classifier,
+            FakeNeedsWantsClassifier(),
+        )
+
+        val count = useCase.categorizeUncategorized(accountId = 1L)
+
+        assertThat(count).isEqualTo(1)
+        assertThat(txRepo.updates).containsExactly(Triple(1L, 42L, "UNKNOWN"))
     }
 
     @Test

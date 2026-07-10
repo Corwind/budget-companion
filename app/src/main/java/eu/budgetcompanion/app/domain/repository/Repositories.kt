@@ -20,11 +20,21 @@ interface AccountRepository {
 interface TransactionRepository {
     suspend fun insertAll(transactions: List<Transaction>): List<Long>
     suspend fun getByAccount(accountId: Long): List<Transaction>
+    /** A single transaction by id, regardless of account or current filters — e.g. to resolve a transfer's paired transaction. */
+    suspend fun getById(id: Long): Transaction?
     fun observeByAccount(accountId: Long): Flow<List<Transaction>>
     /** All dedup keys already stored for an account, for per-transaction dedup. */
     suspend fun existingDedupKeys(accountId: Long): Set<String>
     /** Transactions in an account that have no category yet, for on-demand categorization. */
     suspend fun getUncategorized(accountId: Long): List<Transaction>
+    /**
+     * Every transaction in an account whose category is not user-set
+     * ([Transaction.categoryManuallySet] == false) — both never-categorized transactions and ones
+     * a rule/classifier previously auto-assigned. Used by "categorize now" so a later, better-
+     * trained pass can improve on an earlier automatic guess, while never touching anything the
+     * user categorized by hand.
+     */
+    suspend fun getAutoCategorizable(accountId: Long): List<Transaction>
     /** Every already-categorized transaction, across all accounts — training data for the classifier. */
     suspend fun getAllCategorized(): List<Transaction>
     /** Every transaction with a manual needs/wants tag, across all accounts — training data for the needs/wants classifier. */
@@ -37,10 +47,19 @@ interface TransactionRepository {
     fun observeAllNonTransfer(): Flow<List<Transaction>>
     /** Marks two transactions as a linked transfer pair (isTransfer=true, transferPairId cross-set). */
     suspend fun linkTransfer(idA: Long, idB: Long)
-    /** Assigns [categoryId] (or clears it, when null) to every transaction in [ids]. */
+    /**
+     * Assigns [categoryId] (or clears it, when null) to every transaction in [ids]. This is the
+     * manual "apply category" UI action — it always marks the affected transactions'
+     * [Transaction.categoryManuallySet] as true. Automatic (rule/classifier) categorization must
+     * use [updateCategorization] instead, which never touches that flag.
+     */
     suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?)
-    /** Sets (or clears, when null) a transaction's independent needs/wants tag. */
-    suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?)
+    /**
+     * Sets (or clears, when null) a transaction's independent needs/wants tag. [manuallySet]
+     * records whether this is a user-driven choice ([Transaction.needsWantsManuallySet]): the
+     * manual UI action must pass true, automatic classification must pass false.
+     */
+    suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?, manuallySet: Boolean)
     /** Reassigns every transaction on [categoryId] to Uncategorized — used before deleting a category. */
     suspend fun clearCategory(categoryId: Long)
 }

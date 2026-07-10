@@ -17,6 +17,9 @@ class RoomTransactionRepository(private val dao: TransactionDao) : TransactionRe
     override suspend fun getByAccount(accountId: Long): List<Transaction> =
         dao.getByAccount(accountId).map { it.toDomain() }
 
+    override suspend fun getById(id: Long): Transaction? =
+        dao.getById(id)?.toDomain()
+
     override fun observeByAccount(accountId: Long): Flow<List<Transaction>> =
         dao.observeByAccount(accountId).map { list -> list.map { it.toDomain() } }
 
@@ -25,6 +28,9 @@ class RoomTransactionRepository(private val dao: TransactionDao) : TransactionRe
 
     override suspend fun getUncategorized(accountId: Long): List<Transaction> =
         dao.getUncategorized(accountId).map { it.toDomain() }
+
+    override suspend fun getAutoCategorizable(accountId: Long): List<Transaction> =
+        dao.getAutoCategorizable(accountId).map { it.toDomain() }
 
     override suspend fun getAllCategorized(): List<Transaction> =
         dao.getAllCategorized().map { it.toDomain() }
@@ -51,8 +57,8 @@ class RoomTransactionRepository(private val dao: TransactionDao) : TransactionRe
         dao.bulkSetCategory(ids, categoryId)
     }
 
-    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) =
-        dao.setNeedsWantsTag(id, tag?.name)
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?, manuallySet: Boolean) =
+        dao.setNeedsWantsTag(id, tag?.name, manuallySet)
 
     override suspend fun clearCategory(categoryId: Long) = dao.clearCategory(categoryId)
 }

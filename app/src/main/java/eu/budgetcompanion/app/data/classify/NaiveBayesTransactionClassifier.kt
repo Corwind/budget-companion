@@ -14,11 +14,11 @@ class NaiveBayesTransactionClassifier : TransactionClassifier {
         model.train(
             labeled.mapNotNull { transaction ->
                 val categoryId = transaction.categoryId ?: return@mapNotNull null
-                joinDescriptionAndMerchant(transaction.rawDescription, transaction.normalizedMerchant) to categoryId
+                buildFeatureText(transaction.rawDescription, transaction.normalizedMerchant, transaction.amountCents) to categoryId
             },
         )
     }
 
-    override fun predict(description: String, merchant: String?): Long? =
-        model.predict(joinDescriptionAndMerchant(description, merchant))
+    override fun predict(description: String, merchant: String?, amountCents: Long): Long? =
+        model.predict(buildFeatureText(description, merchant, amountCents))
 }

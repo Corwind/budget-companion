@@ -21,6 +21,7 @@ class DefaultImportStatementUseCase(
     private val ruleEngine: CategoryRuleEngine,
     private val ruleRepository: CategoryRuleRepository,
     private val detectTransfers: DetectTransfersUseCase,
+    private val categorizeTransactions: CategorizeTransactionsUseCase,
     private val now: () -> Long = System::currentTimeMillis,
     // Trailing default so existing (CSV-focused) positional constructions stay valid; production
     // wires the real parser by name via AppContainer.
@@ -40,8 +41,11 @@ class DefaultImportStatementUseCase(
 
     /**
      * Shared import pipeline: whole-file dedup → [parse] → per-transaction dedup → persist batch +
-     * categorized transactions → transfer detection. [parse] is invoked only after the checksum
-     * check, so an already-imported file is skipped without parsing.
+     * rule-categorized transactions → classifier categorize/needs-wants → transfer detection.
+     * [parse] is invoked only after the checksum check, so an already-imported file is skipped
+     * without parsing. The classifier and transfer-detection steps only run when [keyed] is
+     * non-empty, i.e. the file actually contributed at least one genuinely new row — there is
+     * nothing to categorize or link if every row was a per-transaction duplicate.
      */
     private suspend fun runImport(
         accountId: Long,
@@ -83,11 +87,19 @@ class DefaultImportStatementUseCase(
                 categoryId = categoryId,
                 dedupKey = it.dedupKey,
                 sourceBatchId = batchId,
+                bookedAt = it.transaction.bookedAt,
             )
         }
         transactionRepository.insertAll(transactions)
 
-        detectTransfers.detectAndAutoLink()
+        if (keyed.isNotEmpty()) {
+            // Only worth running the classifier/needs-wants pass and re-scanning for transfers when
+            // this file actually contributed new rows — a file that's entirely per-row duplicates
+            // (whole-file checksum unseen, but every row already imported) leaves nothing new to
+            // categorize or match, so skip both to avoid pointless work.
+            categorizeTransactions.categorizeUncategorized(accountId)
+            detectTransfers.detectAndAutoLink()
+        }
 
         return ImportResult.Success(
             batchId = batchId,
