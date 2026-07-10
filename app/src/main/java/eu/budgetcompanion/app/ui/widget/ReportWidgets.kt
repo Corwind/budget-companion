@@ -28,6 +28,21 @@ private val UNTAGGED_COLOR = Color(0xFF9E9E9E)
 
 private fun parseColor(hex: String): Color = Color(hex.toColorInt())
 
+/** Maps a category breakdown to pie slices, shared by [PieCategoryWidget] and its expanded view. */
+fun categoryPieSlices(categoryBreakdown: List<CategorySpending>): List<PieSlice> =
+    categoryBreakdown.map { PieSlice(it.categoryName, it.totalCents, parseColor(it.categoryColor)) }
+
+/** Maps a category breakdown to bar entries, shared by [BarCategoryWidget] and its expanded view. */
+fun categoryBarEntries(categoryBreakdown: List<CategorySpending>): List<BarEntry> =
+    categoryBreakdown.map { BarEntry(it.categoryName, it.totalCents / 100f, parseColor(it.categoryColor)) }
+
+/** Maps a needs/wants breakdown to pie slices, shared by [NeedsWantsChartWidget] and its expanded view. */
+fun needsWantsPieSlices(breakdown: NeedsWantsBreakdown): List<PieSlice> = listOf(
+    PieSlice("Needs", breakdown.needsCents, NEEDS_COLOR),
+    PieSlice("Wants", breakdown.wantsCents, WANTS_COLOR),
+    PieSlice("Untagged", breakdown.untaggedCents, UNTAGGED_COLOR),
+)
+
 @Composable
 fun PieCategoryWidget(categoryBreakdown: List<CategorySpending>) {
     WidgetTitle("Spending by category")
@@ -36,7 +51,7 @@ fun PieCategoryWidget(categoryBreakdown: List<CategorySpending>) {
         return
     }
     PieChart(
-        slices = categoryBreakdown.map { PieSlice(it.categoryName, it.totalCents, parseColor(it.categoryColor)) },
+        slices = categoryPieSlices(categoryBreakdown),
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -49,9 +64,7 @@ fun BarCategoryWidget(categoryBreakdown: List<CategorySpending>) {
         return
     }
     BarChart(
-        entries = categoryBreakdown.map {
-            BarEntry(it.categoryName, it.totalCents / 100f, parseColor(it.categoryColor))
-        },
+        entries = categoryBarEntries(categoryBreakdown),
         modifier = Modifier.fillMaxWidth().height(200.dp),
     )
 }
@@ -64,11 +77,7 @@ fun NeedsWantsChartWidget(breakdown: NeedsWantsBreakdown?) {
         return
     }
     PieChart(
-        slices = listOf(
-            PieSlice("Needs", breakdown.needsCents, NEEDS_COLOR),
-            PieSlice("Wants", breakdown.wantsCents, WANTS_COLOR),
-            PieSlice("Untagged", breakdown.untaggedCents, UNTAGGED_COLOR),
-        ),
+        slices = needsWantsPieSlices(breakdown),
         modifier = Modifier.fillMaxWidth(),
     )
 }
