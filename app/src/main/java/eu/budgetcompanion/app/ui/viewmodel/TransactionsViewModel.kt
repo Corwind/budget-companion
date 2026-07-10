@@ -9,10 +9,12 @@ import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
+import eu.budgetcompanion.app.domain.model.TransferCandidate
 import eu.budgetcompanion.app.domain.repository.AccountRepository
 import eu.budgetcompanion.app.domain.repository.CategoryRepository
 import eu.budgetcompanion.app.domain.repository.TransactionRepository
 import eu.budgetcompanion.app.domain.usecase.CategorizeTransactionsUseCase
+import eu.budgetcompanion.app.domain.usecase.ConfirmTransferUseCase
 import eu.budgetcompanion.app.domain.usecase.DetectTransfersUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +40,7 @@ data class TransactionsUiState(
     val categories: List<Category> = emptyList(),
     val selectionMode: Boolean = false,
     val selectedIds: Set<Long> = emptySet(),
+    val ambiguousTransfers: List<TransferCandidate> = emptyList(),
 ) {
     /** The accounts [TransactionsViewModel.categorizeNow] would run against: the filter's accounts, or all known accounts when unfiltered. */
     val categorizableAccountIds: Set<Long> get() = filter.accountIds ?: accounts.map { it.id }.toSet()
@@ -50,6 +53,7 @@ class TransactionsViewModel(
     private val detectTransfers: DetectTransfersUseCase,
     private val accountRepository: AccountRepository,
     private val sharedFilterStore: SharedFilterStore,
+    private val confirmTransfer: ConfirmTransferUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TransactionsUiState())
@@ -84,7 +88,11 @@ class TransactionsViewModel(
             _uiState.value = if (filterChanged) {
                 next
             } else {
-                next.copy(selectionMode = _uiState.value.selectionMode, selectedIds = _uiState.value.selectedIds)
+                next.copy(
+                    selectionMode = _uiState.value.selectionMode,
+                    selectedIds = _uiState.value.selectedIds,
+                    ambiguousTransfers = _uiState.value.ambiguousTransfers,
+                )
             }
         }.launchIn(viewModelScope)
     }
@@ -103,8 +111,22 @@ class TransactionsViewModel(
 
     fun detectTransfersNow() {
         viewModelScope.launch {
-            detectTransfers.detectAndAutoLink()
+            val result = detectTransfers.detectAndAutoLink()
+            _uiState.value = _uiState.value.copy(ambiguousTransfers = result.ambiguous)
         }
+    }
+
+    fun confirmTransfer(candidate: TransferCandidate) {
+        viewModelScope.launch {
+            confirmTransfer.confirm(candidate.outgoing.id, candidate.incoming.id)
+            _uiState.value = _uiState.value.copy(
+                ambiguousTransfers = _uiState.value.ambiguousTransfers - candidate,
+            )
+        }
+    }
+
+    fun dismissAmbiguousTransfers() {
+        _uiState.value = _uiState.value.copy(ambiguousTransfers = emptyList())
     }
 
     fun enterSelectionMode(transactionId: Long) {
