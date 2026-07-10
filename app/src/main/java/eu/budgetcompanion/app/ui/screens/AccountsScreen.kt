@@ -183,21 +183,24 @@ fun AccountsScreen(
         EditAccountDialog(
             account = account,
             onDismiss = { editingAccount = null },
-            onSave = { newName, newNumber ->
-                viewModel.editAccount(account.id, newName, newNumber)
+            onSave = { newName, newType, newNumber ->
+                viewModel.editAccount(account.id, newName, newType, newNumber)
                 editingAccount = null
             },
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditAccountDialog(
     account: Account,
     onDismiss: () -> Unit,
-    onSave: (String, String?) -> Unit,
+    onSave: (String, AccountType, String?) -> Unit,
 ) {
     var name by remember(account.id) { mutableStateOf(account.name) }
+    var type by remember(account.id) { mutableStateOf(account.type) }
+    var typeExpanded by remember { mutableStateOf(false) }
     var accountNumber by remember(account.id) { mutableStateOf(account.accountNumber.orEmpty()) }
 
     AlertDialog(
@@ -211,6 +214,33 @@ private fun EditAccountDialog(
                     label = { Text("Account name") },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                ExposedDropdownMenuBox(
+                    expanded = typeExpanded,
+                    onExpandedChange = { typeExpanded = it },
+                ) {
+                    OutlinedTextField(
+                        value = type.name,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Type") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
+                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = typeExpanded,
+                        onDismissRequest = { typeExpanded = false },
+                    ) {
+                        AccountType.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.name) },
+                                onClick = {
+                                    type = option
+                                    typeExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = accountNumber,
                     onValueChange = { accountNumber = it },
@@ -221,7 +251,7 @@ private fun EditAccountDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name, accountNumber.takeIf { it.isNotBlank() }) },
+                onClick = { onSave(name, type, accountNumber.takeIf { it.isNotBlank() }) },
                 enabled = name.isNotBlank(),
             ) {
                 Text("Save")

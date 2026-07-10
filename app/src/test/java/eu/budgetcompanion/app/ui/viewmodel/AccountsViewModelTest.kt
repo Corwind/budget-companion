@@ -90,7 +90,7 @@ class AccountsViewModelTest {
     }
 
     @Test
-    fun `editAccount updates name and number but preserves type, currency and bank`() = runTest {
+    fun `editAccount updates name and number but preserves currency and bank`() = runTest {
         val original = Account(
             id = 1L,
             name = "Checking",
@@ -103,7 +103,7 @@ class AccountsViewModelTest {
         val viewModel = AccountsViewModel(repository, FakeBankProfileRepository())
         advanceUntilIdle()
 
-        viewModel.editAccount(id = 1L, name = "Main checking", accountNumber = "NEW-9")
+        viewModel.editAccount(id = 1L, name = "Main checking", type = AccountType.CHECKING, accountNumber = "NEW-9")
         advanceUntilIdle()
 
         val updated = viewModel.uiState.value.accounts.first { it.id == 1L }
@@ -115,13 +115,28 @@ class AccountsViewModelTest {
     }
 
     @Test
+    fun `editAccount changes the account type`() = runTest {
+        val original = Account(id = 1L, name = "Checking", type = AccountType.CHECKING, bankProfileId = 7L)
+        val repository = FakeAccountRepository(initial = listOf(original))
+        val viewModel = AccountsViewModel(repository, FakeBankProfileRepository())
+        advanceUntilIdle()
+
+        viewModel.editAccount(id = 1L, name = "Checking", type = AccountType.SAVINGS, accountNumber = null)
+        advanceUntilIdle()
+
+        val updated = viewModel.uiState.value.accounts.first { it.id == 1L }
+        assertThat(updated.type).isEqualTo(AccountType.SAVINGS)
+        assertThat(updated.bankProfileId).isEqualTo(7L)
+    }
+
+    @Test
     fun `editAccount with blank account number clears it`() = runTest {
         val original = Account(id = 1L, name = "Checking", type = AccountType.CHECKING, accountNumber = "OLD-1")
         val repository = FakeAccountRepository(initial = listOf(original))
         val viewModel = AccountsViewModel(repository, FakeBankProfileRepository())
         advanceUntilIdle()
 
-        viewModel.editAccount(id = 1L, name = "Checking", accountNumber = " ")
+        viewModel.editAccount(id = 1L, name = "Checking", type = AccountType.CHECKING, accountNumber = " ")
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.accounts.first { it.id == 1L }.accountNumber).isNull()
@@ -133,7 +148,7 @@ class AccountsViewModelTest {
         val viewModel = AccountsViewModel(repository, FakeBankProfileRepository())
         advanceUntilIdle()
 
-        viewModel.editAccount(id = 42L, name = "Ghost", accountNumber = null)
+        viewModel.editAccount(id = 42L, name = "Ghost", type = AccountType.CHECKING, accountNumber = null)
         advanceUntilIdle()
 
         assertThat(repository.upserted).isEmpty()
