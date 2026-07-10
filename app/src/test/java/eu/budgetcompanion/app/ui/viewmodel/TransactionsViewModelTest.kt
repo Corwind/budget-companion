@@ -50,6 +50,7 @@ private class FakeTransactionRepository : TransactionRepository {
     override suspend fun existingDedupKeys(accountId: Long): Set<String> = emptySet()
     override suspend fun getUncategorized(accountId: Long): List<Transaction> = emptyList()
     override suspend fun getAllCategorized(): List<Transaction> = allNonTransfer.filter { it.categoryId != null }
+    override suspend fun getAllNeedsWantsTagged(): List<Transaction> = allNonTransfer.filter { it.needsWantsTag != null }
     override suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?) {
         updates.add(Triple(id, categoryId, normalizedMerchant))
     }

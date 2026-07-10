@@ -4,6 +4,7 @@ import eu.budgetcompanion.app.data.backup.DefaultBackupCipher
 import eu.budgetcompanion.app.data.backup.DefaultBackupCodec
 import eu.budgetcompanion.app.data.categorize.DefaultCategoryRuleEngine
 import eu.budgetcompanion.app.data.categorize.DefaultMerchantNormalizer
+import eu.budgetcompanion.app.data.classify.NaiveBayesNeedsWantsClassifier
 import eu.budgetcompanion.app.data.classify.NaiveBayesTransactionClassifier
 import eu.budgetcompanion.app.data.db.AppDatabase
 import eu.budgetcompanion.app.data.dedup.DefaultDeduplicator
@@ -27,6 +28,7 @@ import eu.budgetcompanion.app.domain.backup.usecase.DefaultRestoreBackupUseCase
 import eu.budgetcompanion.app.domain.backup.usecase.RestoreBackupUseCase
 import eu.budgetcompanion.app.domain.categorize.CategoryRuleEngine
 import eu.budgetcompanion.app.domain.categorize.MerchantNormalizer
+import eu.budgetcompanion.app.domain.classify.NeedsWantsClassifier
 import eu.budgetcompanion.app.domain.classify.TransactionClassifier
 import eu.budgetcompanion.app.domain.dedup.Deduplicator
 import eu.budgetcompanion.app.domain.parser.Camt053Parser
@@ -82,6 +84,7 @@ class AppContainer(private val database: AppDatabase) {
     private val categoryRuleEngine: CategoryRuleEngine by lazy { DefaultCategoryRuleEngine() }
     private val transferDetector: TransferDetector by lazy { DefaultTransferDetector() }
     private val transactionClassifier: TransactionClassifier by lazy { NaiveBayesTransactionClassifier() }
+    private val needsWantsClassifier: NeedsWantsClassifier by lazy { NaiveBayesNeedsWantsClassifier() }
 
     val reporting: Reporting by lazy { DefaultReporting(transactionRepository, categoryRepository) }
 
@@ -92,6 +95,7 @@ class AppContainer(private val database: AppDatabase) {
             categoryRuleRepository = categoryRuleRepository,
             transactionRepository = transactionRepository,
             classifier = transactionClassifier,
+            needsWantsClassifier = needsWantsClassifier,
         )
     }
 

@@ -6,6 +6,7 @@ import com.google.common.truth.Truth.assertThat
 import eu.budgetcompanion.app.data.db.AppDatabase
 import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.AccountType
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
@@ -171,5 +172,27 @@ class RoomTransactionRepositoryTest {
         val emitted = repository.observeByAccount(accountId).first()
 
         assertThat(emitted.map { it.rawDescription }).containsExactly("x")
+    }
+
+    @Test
+    fun getAllNeedsWantsTagged_returnsOnlyTransactionsWithATagAcrossAccounts() = runTest {
+        val otherAccount = RoomAccountRepository(db.accountDao())
+            .upsert(Account(name = "Other", type = AccountType.CASH))
+        val ids = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "tagged-here", dedupKey = "1"),
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 2), amountCents = 2, rawDescription = "untagged", dedupKey = "2"),
+                Transaction(accountId = otherAccount, date = LocalDate.of(2026, 1, 3), amountCents = 3, rawDescription = "tagged-other", dedupKey = "3"),
+            ),
+        )
+        repository.setNeedsWantsTag(ids[0], NeedsWants.NEEDS)
+        repository.setNeedsWantsTag(ids[2], NeedsWants.WANTS)
+
+        val tagged = repository.getAllNeedsWantsTagged()
+
+        assertThat(tagged.map { it.rawDescription to it.needsWantsTag }).containsExactly(
+            "tagged-here" to NeedsWants.NEEDS,
+            "tagged-other" to NeedsWants.WANTS,
+        )
     }
 }
