@@ -2,6 +2,7 @@ package eu.budgetcompanion.app.domain.usecase
 
 import eu.budgetcompanion.app.domain.categorize.CategoryRuleEngine
 import eu.budgetcompanion.app.domain.categorize.MerchantNormalizer
+import eu.budgetcompanion.app.domain.classify.TransactionClassifier
 import eu.budgetcompanion.app.domain.dedup.Deduplicator
 import eu.budgetcompanion.app.domain.dedup.KeyedTransaction
 import eu.budgetcompanion.app.domain.model.BankProfile
@@ -110,6 +111,7 @@ internal class FakeTransactionRepository(
     private val uncategorized: List<Transaction> = emptyList(),
     private val existingKeys: Set<String> = emptySet(),
     var nonTransfer: List<Transaction> = emptyList(),
+    var categorized: List<Transaction> = emptyList(),
 ) : TransactionRepository {
     val inserted = mutableListOf<Transaction>()
     val updates = mutableListOf<Triple<Long, Long?, String?>>()
@@ -128,6 +130,8 @@ internal class FakeTransactionRepository(
     override suspend fun existingDedupKeys(accountId: Long): Set<String> = existingKeys
 
     override suspend fun getUncategorized(accountId: Long): List<Transaction> = uncategorized
+
+    override suspend fun getAllCategorized(): List<Transaction> = categorized
 
     override suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?) {
         updates.add(Triple(id, categoryId, normalizedMerchant))
@@ -148,6 +152,18 @@ internal class FakeTransactionRepository(
     override suspend fun clearCategory(categoryId: Long) {
         clearedCategoryIds.add(categoryId)
     }
+}
+
+internal class FakeTransactionClassifier(
+    private val predictions: Map<String, Long> = emptyMap(),
+) : TransactionClassifier {
+    val trainCalls = mutableListOf<List<Transaction>>()
+
+    override suspend fun train(labeled: List<Transaction>) {
+        trainCalls.add(labeled)
+    }
+
+    override fun predict(description: String, merchant: String?): Long? = predictions[description]
 }
 
 internal class FakeImportBatchRepository(

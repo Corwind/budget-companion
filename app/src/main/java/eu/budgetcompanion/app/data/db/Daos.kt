@@ -41,6 +41,9 @@ interface TransactionDao {
     )
     suspend fun getUncategorized(accountId: Long): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE categoryId IS NOT NULL")
+    suspend fun getAllCategorized(): List<TransactionEntity>
+
     @Query("UPDATE transactions SET categoryId = :categoryId, normalizedMerchant = :normalizedMerchant WHERE id = :id")
     suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?)
 

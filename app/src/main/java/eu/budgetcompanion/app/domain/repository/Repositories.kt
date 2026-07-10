@@ -24,6 +24,8 @@ interface TransactionRepository {
     suspend fun existingDedupKeys(accountId: Long): Set<String>
     /** Transactions in an account that have no category yet, for on-demand categorization. */
     suspend fun getUncategorized(accountId: Long): List<Transaction>
+    /** Every already-categorized transaction, across all accounts — training data for the classifier. */
+    suspend fun getAllCategorized(): List<Transaction>
     /** Sets a transaction's category and (optionally backfills) its normalized merchant. */
     suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?)
     /** All transactions across all accounts not yet marked as transfers, for transfer detection. */

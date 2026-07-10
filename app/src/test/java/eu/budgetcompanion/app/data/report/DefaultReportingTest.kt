@@ -25,6 +25,7 @@ private class FakeTransactionRepository(initial: List<Transaction>) : Transactio
     override fun observeByAccount(accountId: Long): Flow<List<Transaction>> = flowOf(emptyList())
     override suspend fun existingDedupKeys(accountId: Long): Set<String> = emptySet()
     override suspend fun getUncategorized(accountId: Long): List<Transaction> = emptyList()
+    override suspend fun getAllCategorized(): List<Transaction> = transactions.value.filter { it.categoryId != null }
     override suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?) {}
     override suspend fun getAllNonTransfer(): List<Transaction> = transactions.value.filter { !it.isTransfer }
     override fun observeAllNonTransfer(): Flow<List<Transaction>> =

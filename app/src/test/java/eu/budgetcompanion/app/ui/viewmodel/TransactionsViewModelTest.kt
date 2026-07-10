@@ -49,6 +49,7 @@ private class FakeTransactionRepository : TransactionRepository {
         allNonTransferFlow.map { list -> list.filter { it.accountId == accountId } }
     override suspend fun existingDedupKeys(accountId: Long): Set<String> = emptySet()
     override suspend fun getUncategorized(accountId: Long): List<Transaction> = emptyList()
+    override suspend fun getAllCategorized(): List<Transaction> = allNonTransfer.filter { it.categoryId != null }
     override suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?) {
         updates.add(Triple(id, categoryId, normalizedMerchant))
     }
