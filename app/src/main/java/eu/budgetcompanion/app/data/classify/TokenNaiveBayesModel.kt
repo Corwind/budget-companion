@@ -49,6 +49,17 @@ private val AMOUNT_BUCKET_TOKEN_REGEX = Regex("^amtband\\d+$")
 
 private fun isAmountBucketToken(token: String): Boolean = AMOUNT_BUCKET_TOKEN_REGEX.matches(token)
 
+/** A single training example: [text] tokenizes to features for [label], counted [weight] times. */
+internal data class WeightedExample<L : Any>(val text: String, val label: L, val weight: Int = 1)
+
+/**
+ * A user's explicit, corrected label counts several times as much as one unreviewed automatic guess
+ * towards that label's class prior (see [TokenNaiveBayesModel.train]) — chosen empirically as the
+ * smallest weight that lets a handful of manual corrections outweigh a much larger pile of stale
+ * automatic guesses for the same merchant (see the category-classifier learning end-to-end tests).
+ */
+internal const val MANUAL_LABEL_WEIGHT = 5
+
 /**
  * Label-agnostic multinomial Naive Bayes over tokenized merchant+description text, with Laplace
  * smoothing. Shared machinery behind both category ([NaiveBayesTransactionClassifier]) and
@@ -65,7 +76,18 @@ internal class TokenNaiveBayesModel<L : Any> {
     private var totalDocs = 0
     private val vocabulary = mutableSetOf<String>()
 
-    fun train(examples: List<Pair<String, L>>) {
+    /**
+     * @param weight how many "votes" this example's label counts as towards that label's class prior
+     *   (see [WeightedExample]). Deliberately affects only [docCountByLabel]/[totalDocs] (the class
+     *   prior) — the per-token likelihood counts below always accumulate at their natural,
+     *   un-weighted count. Weighting the likelihood counts too (i.e. literally duplicating the
+     *   document [weight] times) was tried and rejected: it also inflates that label's
+     *   totalTokensByLabel, which makes the Laplace-smoothed probability of any *unseen* token
+     *   *harsher* for a heavily-weighted label — the opposite of what boosting a manually-corrected
+     *   label is supposed to achieve. Shifting only the prior gives a manual correction real pull
+     *   over a larger, unreviewed automatic majority without that side effect.
+     */
+    fun train(examples: List<WeightedExample<L>>) {
         tokenCountsByLabel.clear()
         totalTokensByLabel.clear()
         docCountByLabel.clear()
@@ -73,7 +95,7 @@ internal class TokenNaiveBayesModel<L : Any> {
         totalDocs = 0
         trained = examples.size >= MIN_TRAINING_EXAMPLES
 
-        examples.forEach { (text, label) ->
+        examples.forEach { (text, label, weight) ->
             val tokens = tokenize(text)
             val counts = tokenCountsByLabel.getOrPut(label) { mutableMapOf() }
             tokens.forEach { token ->
@@ -81,8 +103,8 @@ internal class TokenNaiveBayesModel<L : Any> {
                 vocabulary.add(token)
             }
             totalTokensByLabel[label] = (totalTokensByLabel[label] ?: 0) + tokens.size
-            docCountByLabel[label] = (docCountByLabel[label] ?: 0) + 1
-            totalDocs++
+            docCountByLabel[label] = (docCountByLabel[label] ?: 0) + weight
+            totalDocs += weight
         }
     }
 
