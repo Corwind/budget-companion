@@ -37,6 +37,7 @@ import eu.budgetcompanion.app.domain.backup.InvalidBackupException
 import eu.budgetcompanion.app.domain.backup.WrongPassphraseException
 import eu.budgetcompanion.app.domain.security.model.Profile
 import eu.budgetcompanion.app.security.ProfileSession
+import eu.budgetcompanion.app.ui.format.formatEpochMs
 import kotlinx.coroutines.launch
 
 private sealed interface AuthScreen {
@@ -208,7 +209,7 @@ private fun UnlockScreen(
 
         when (val state = unlockState) {
             is UnlockUiState.WrongPin -> Text("Wrong PIN. ${state.remainingBeforeLockout} attempts left.")
-            is UnlockUiState.LockedOut -> Text("Locked out until ${state.untilEpochMs}.")
+            is UnlockUiState.LockedOut -> Text("Locked out until ${formatEpochMs(state.untilEpochMs)}.")
             is UnlockUiState.Wiped -> Text("This profile has been wiped after too many failed attempts.")
             else -> Unit
         }
