@@ -150,6 +150,8 @@ fun BankProfileEntity.toDomain(): BankProfile = BankProfile(
     amountColumn = amountColumn,
     debitColumn = debitColumn,
     creditColumn = creditColumn,
+    currencySymbol = currencySymbol,
+    sectionTerminator = sectionTerminator,
 )
 
 fun BankProfile.toEntity(): BankProfileEntity = BankProfileEntity(
@@ -168,4 +170,6 @@ fun BankProfile.toEntity(): BankProfileEntity = BankProfileEntity(
     amountColumn = amountColumn,
     debitColumn = debitColumn,
     creditColumn = creditColumn,
+    currencySymbol = currencySymbol,
+    sectionTerminator = sectionTerminator,
 )

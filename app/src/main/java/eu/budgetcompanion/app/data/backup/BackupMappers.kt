@@ -64,6 +64,8 @@ fun BankProfile.toBackup(): BackupBankProfile = BackupBankProfile(
     amountColumn = amountColumn,
     debitColumn = debitColumn,
     creditColumn = creditColumn,
+    currencySymbol = currencySymbol,
+    sectionTerminator = sectionTerminator,
 )
 
 fun BackupBankProfile.toDomain(): BankProfile = BankProfile(
@@ -82,6 +84,8 @@ fun BackupBankProfile.toDomain(): BankProfile = BankProfile(
     amountColumn = amountColumn,
     debitColumn = debitColumn,
     creditColumn = creditColumn,
+    currencySymbol = currencySymbol,
+    sectionTerminator = sectionTerminator,
 )
 
 fun Transaction.toBackup(): BackupTransaction = BackupTransaction(

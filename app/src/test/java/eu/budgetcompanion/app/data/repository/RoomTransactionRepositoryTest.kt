@@ -285,4 +285,41 @@ class RoomTransactionRepositoryTest {
         assertThat(loaded.categoryManuallySet).isFalse()
         assertThat(loaded.needsWantsManuallySet).isFalse()
     }
+
+    @Test
+    fun findSimilarTransactionIds_matchesSameAmountAndEitherMerchantOrAccount() = runTest {
+        val otherAccountId = RoomAccountRepository(db.accountDao())
+            .upsert(Account(name = "Savings", type = AccountType.SAVINGS))
+
+        fun row(accId: Long, amountCents: Long, merchant: String?, dedupKey: String) = Transaction(
+            accountId = accId,
+            date = LocalDate.of(2026, 2, 15),
+            amountCents = amountCents,
+            rawDescription = dedupKey,
+            normalizedMerchant = merchant,
+            dedupKey = dedupKey,
+        )
+
+        val ids = repository.insertAll(
+            listOf(
+                row(accountId, -500, "NETFLIX", "ref"), // reference
+                row(otherAccountId, -500, "NETFLIX", "sameAmountSameMerchantOtherAccount"),
+                row(accountId, -500, "SPOTIFY", "sameAmountSameAccountDifferentMerchant"),
+                row(otherAccountId, -999, "NETFLIX", "sameMerchantDifferentAmount"),
+                row(accountId, -500, null, "sameAmountSameAccountNoMerchant"),
+            ),
+        )
+        val (refId, matchByMerchant, matchByAccount, noMatchAmount, matchByAccountNullMerchant) = ids
+
+        val similar = repository.findSimilarTransactionIds(listOf(refId))
+
+        assertThat(similar.toSet()).containsExactly(matchByMerchant, matchByAccount, matchByAccountNullMerchant)
+        assertThat(similar).doesNotContain(refId)
+        assertThat(similar).doesNotContain(noMatchAmount)
+    }
+
+    @Test
+    fun findSimilarTransactionIds_emptyReferenceListYieldsEmptyResult() = runTest {
+        assertThat(repository.findSimilarTransactionIds(emptyList())).isEmpty()
+    }
 }

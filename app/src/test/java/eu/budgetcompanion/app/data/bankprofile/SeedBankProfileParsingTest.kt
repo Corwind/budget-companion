@@ -88,6 +88,51 @@ class SeedBankProfileParsingTest {
     }
 
     @Test
+    fun `Revolut Consolidated parses the current-account table and stops before other sections`() {
+        val fixture = listOf(
+            "\"Current Accounts Summaries\",,,,,,,",
+            ",,,,,,,",
+            "\"Personal Account (EUR)\",,,,,,,",
+            ",,,,,,,",
+            "\"Current Accounts Transaction Statements\",,,,,,,",
+            ",,,,,,,",
+            "\"Personal Account (EUR)\",,,,,,,",
+            ",,,,,,,",
+            "\"Transaction statement\",,,,,,,",
+            "Date,Description,Category,\"Money in/out\",Balance,\"Tax withheld\",\"Other taxes\",Fees",
+            "\"Jan 1, 2026\",\"Top-up by *****\",\"Top up\",€100.00,€100.00,€0.00,€0.00,€0.00",
+            "\"Jan 2, 2026\",Carrefour,Merchant,-€8.90,€91.10,€0.00,€0.00,€0.00",
+            "\"Jan 3, 2026\",\"Payment from JOHN DOE\",\"Top up\",\"€2,500.00\",\"€2,591.10\",€0.00,€0.00,€0.00",
+            "Total,,,€2591.10,,€0.00,€0.00,€0.33",
+            ",,,,,,,",
+            "\"Flexible Cash Funds Transaction Statements\",,,,,,,",
+            ",,,,,,,",
+            "Date,Description,\"Net interest\",,,,,",
+            "\"Jan 5, 2026\",Interest,€1.00,,,,,",
+        ).joinToString("\n")
+
+        val result = parser.parse(fixture.toByteArray(charset("UTF-8")), profile("Revolut Consolidated"))
+
+        assertThat(result.errors).isEmpty()
+        assertThat(result.transactions).hasSize(3)
+
+        val topUp = result.transactions[0]
+        assertThat(topUp.date).isEqualTo(LocalDate.of(2026, 1, 1))
+        assertThat(topUp.amountCents).isEqualTo(10000)
+        assertThat(topUp.rawDescription).isEqualTo("Top-up by *****")
+
+        val purchase = result.transactions[1]
+        assertThat(purchase.date).isEqualTo(LocalDate.of(2026, 1, 2))
+        assertThat(purchase.amountCents).isEqualTo(-890)
+        assertThat(purchase.rawDescription).isEqualTo("Carrefour")
+
+        val grouped = result.transactions[2]
+        assertThat(grouped.date).isEqualTo(LocalDate.of(2026, 1, 3))
+        assertThat(grouped.amountCents).isEqualTo(250000)
+        assertThat(grouped.rawDescription).isEqualTo("Payment from JOHN DOE")
+    }
+
+    @Test
     fun `Trade Republic parses the six decimal amount and quoted columns`() {
         val fixture = listOf(
             "\"datetime\",\"date\",\"account_type\",\"category\",\"type\",\"asset_class\",\"name\",\"symbol\",\"shares\",\"price\",\"amount\",\"fee\",\"tax\",\"currency\",\"original_amount\",\"original_currency\",\"fx_rate\",\"description\",\"transaction_id\",\"counterparty_name\",\"counterparty_iban\",\"payment_reference\",\"mcc_code\"",

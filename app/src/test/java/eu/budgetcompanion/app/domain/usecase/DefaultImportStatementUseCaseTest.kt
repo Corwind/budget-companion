@@ -33,6 +33,90 @@ private fun request(
 class DefaultImportStatementUseCaseTest {
 
     @Test
+    fun freshImportWithNewRows_emitsAllStepsInOrderEndingInDone() = runTest {
+        val parsed = listOf(parsedTx(1, -100, "a"), parsedTx(2, 250, "b"))
+        val parser = FakeParser(ParseResult(parsed))
+        val useCase = DefaultImportStatementUseCase(
+            parser, FakeDeduplicator(), FakeTransactionRepository(), FakeImportBatchRepository(),
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), FakeDetectTransfersUseCase(), FakeCategorizeTransactionsUseCase(),
+        )
+
+        val steps = useCase.import(request()).steps()
+
+        assertThat(steps.dropLast(1)).containsExactly(
+            ImportProgress.CheckingDuplicate,
+            ImportProgress.Parsing,
+            ImportProgress.Deduplicating,
+            ImportProgress.Persisting,
+            ImportProgress.Categorizing,
+            ImportProgress.DetectingTransfers,
+        ).inOrder()
+        val last = steps.last()
+        assertThat(last).isInstanceOf(ImportProgress.Done::class.java)
+        assertThat((last as ImportProgress.Done).result).isInstanceOf(ImportResult.Success::class.java)
+    }
+
+    @Test
+    fun alreadyImportedWholeFile_shortCircuitsAfterCheckingDuplicate() = runTest {
+        val parser = FakeParser(ParseResult(listOf(parsedTx(1, -100, "a"))))
+        val batchRepo = FakeImportBatchRepository(existingChecksum = "checksum")
+        val useCase = DefaultImportStatementUseCase(
+            parser, FakeDeduplicator("checksum"), FakeTransactionRepository(), batchRepo,
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), FakeDetectTransfersUseCase(), FakeCategorizeTransactionsUseCase(),
+        )
+
+        val steps = useCase.import(request()).steps()
+
+        assertThat(steps).containsExactly(
+            ImportProgress.CheckingDuplicate,
+            ImportProgress.Done(ImportResult.AlreadyImported),
+        ).inOrder()
+    }
+
+    @Test
+    fun fileOfOnlyPerTransactionDuplicates_skipsCategorizingAndDetectingTransfersSteps() = runTest {
+        val dup = parsedTx(1, -100, "a")
+        val parser = FakeParser(ParseResult(listOf(dup)))
+        val dedup = FakeDeduplicator()
+        val existing = setOf(dedup.dedupKey(3L, dup))
+        val txRepo = FakeTransactionRepository(existingKeys = existing)
+        val useCase = DefaultImportStatementUseCase(
+            parser, dedup, txRepo, FakeImportBatchRepository(), FakeNormalizer(), FakeCategoryRuleEngine(),
+            FakeCategoryRuleRepository(), FakeDetectTransfersUseCase(), FakeCategorizeTransactionsUseCase(),
+        )
+
+        val steps = useCase.import(request(accountId = 3L)).steps()
+
+        assertThat(steps.dropLast(1)).containsExactly(
+            ImportProgress.CheckingDuplicate,
+            ImportProgress.Parsing,
+            ImportProgress.Deduplicating,
+            ImportProgress.Persisting,
+        ).inOrder()
+        assertThat(steps.last()).isInstanceOf(ImportProgress.Done::class.java)
+    }
+
+    @Test
+    fun checksumFailure_emitsFailedInsteadOfDone() = runTest {
+        val parser = FakeParser(ParseResult(emptyList()))
+        val failingDeduplicator = object : eu.budgetcompanion.app.domain.dedup.Deduplicator by FakeDeduplicator() {
+            override fun fileChecksum(bytes: ByteArray): String = error("checksum boom")
+        }
+        val useCase = DefaultImportStatementUseCase(
+            parser, failingDeduplicator, FakeTransactionRepository(), FakeImportBatchRepository(),
+            FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), FakeDetectTransfersUseCase(), FakeCategorizeTransactionsUseCase(),
+        )
+
+        val steps = useCase.import(request()).steps()
+
+        assertThat(steps).hasSize(2)
+        assertThat(steps.first()).isEqualTo(ImportProgress.CheckingDuplicate)
+        val last = steps.last()
+        assertThat(last).isInstanceOf(ImportProgress.Failed::class.java)
+        assertThat((last as ImportProgress.Failed).message).isEqualTo("checksum boom")
+    }
+
+    @Test
     fun happyPath_persistsBatchAndTransactionsWithCounts() = runTest {
         val parsed = listOf(parsedTx(1, -100, "a"), parsedTx(2, 250, "b"))
         val parser = FakeParser(ParseResult(parsed))
@@ -44,7 +128,7 @@ class DefaultImportStatementUseCaseTest {
             now = { 1000L },
         )
 
-        val result = useCase.import(request(accountId = 5L)) as ImportResult.Success
+        val result = useCase.import(request(accountId = 5L)).result() as ImportResult.Success
 
         assertThat(result.batchId).isEqualTo(99L)
         assertThat(result.importedCount).isEqualTo(2)
@@ -79,7 +163,7 @@ class DefaultImportStatementUseCaseTest {
             FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), detectTransfers, FakeCategorizeTransactionsUseCase(),
         )
 
-        useCase.import(request())
+        useCase.import(request()).result()
 
         assertThat(detectTransfers.calls).isEqualTo(1)
     }
@@ -96,7 +180,7 @@ class DefaultImportStatementUseCaseTest {
             FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), detectTransfers, categorize,
         )
 
-        val result = useCase.import(request())
+        val result = useCase.import(request()).result()
 
         assertThat(result).isEqualTo(ImportResult.AlreadyImported)
         assertThat(batchRepo.inserted).isEmpty()
@@ -118,7 +202,7 @@ class DefaultImportStatementUseCaseTest {
             FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), detectTransfers, categorize,
         )
 
-        useCase.import(request(accountId = 5L))
+        useCase.import(request(accountId = 5L)).result()
 
         assertThat(categorize.calls).containsExactly(5L)
         assertThat(detectTransfers.calls).isEqualTo(1)
@@ -139,7 +223,7 @@ class DefaultImportStatementUseCaseTest {
             FakeCategoryRuleRepository(), detectTransfers, categorize,
         )
 
-        val result = useCase.import(request(accountId = 3L)) as ImportResult.Success
+        val result = useCase.import(request(accountId = 3L)).result() as ImportResult.Success
 
         assertThat(result.importedCount).isEqualTo(0)
         assertThat(txRepo.inserted).isEmpty()
@@ -161,7 +245,7 @@ class DefaultImportStatementUseCaseTest {
             FakeDetectTransfersUseCase(), FakeCategorizeTransactionsUseCase(),
         )
 
-        val result = useCase.import(request(accountId = 3L)) as ImportResult.Success
+        val result = useCase.import(request(accountId = 3L)).result() as ImportResult.Success
 
         assertThat(result.importedCount).isEqualTo(1)
         assertThat(result.duplicateCount).isEqualTo(1)
@@ -183,7 +267,7 @@ class DefaultImportStatementUseCaseTest {
             FakeCategorizeTransactionsUseCase(),
         )
 
-        val result = useCase.import(request()) as ImportResult.Success
+        val result = useCase.import(request()).result() as ImportResult.Success
 
         assertThat(result.parseErrors).isEqualTo(errors)
         assertThat(result.importedCount).isEqualTo(1)
@@ -205,7 +289,7 @@ class DefaultImportStatementUseCaseTest {
             now = { 123456789L },
         )
 
-        useCase.import(request())
+        useCase.import(request()).result()
 
         assertThat(batchRepo.inserted.single().importedAtEpochMs).isEqualTo(123456789L)
     }
@@ -225,7 +309,7 @@ class DefaultImportStatementUseCaseTest {
             FakeCategorizeTransactionsUseCase(),
         )
 
-        useCase.import(request(profile = PROFILE.copy(id = 0L)))
+        useCase.import(request(profile = PROFILE.copy(id = 0L))).result()
 
         assertThat(batchRepo.inserted.single().bankProfileId).isNull()
     }
@@ -245,7 +329,7 @@ class DefaultImportStatementUseCaseTest {
             FakeCategorizeTransactionsUseCase(),
         )
 
-        useCase.import(request(profile = PROFILE.copy(id = 7L)))
+        useCase.import(request(profile = PROFILE.copy(id = 7L))).result()
 
         assertThat(batchRepo.inserted.single().bankProfileId).isEqualTo(7L)
     }
@@ -259,7 +343,7 @@ class DefaultImportStatementUseCaseTest {
             FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), FakeDetectTransfersUseCase(), FakeCategorizeTransactionsUseCase(),
         )
 
-        val result = useCase.import(request()) as ImportResult.Success
+        val result = useCase.import(request()).result() as ImportResult.Success
 
         assertThat(result.importedCount).isEqualTo(0)
         assertThat(result.duplicateCount).isEqualTo(0)
@@ -284,7 +368,7 @@ class DefaultImportStatementUseCaseTest {
             parser, FakeDeduplicator(), txRepo, batchRepo, normalizer, ruleEngine, ruleRepo, FakeDetectTransfersUseCase(), FakeCategorizeTransactionsUseCase(),
         )
 
-        useCase.import(request())
+        useCase.import(request()).result()
 
         val matched = txRepo.inserted.first { it.rawDescription == "coffee shop" }
         assertThat(matched.categoryId).isEqualTo(9L)
@@ -309,7 +393,7 @@ class DefaultImportStatementUseCaseTest {
             FakeNormalizer(), FakeCategoryRuleEngine(), FakeCategoryRuleRepository(), FakeDetectTransfersUseCase(), FakeCategorizeTransactionsUseCase(),
         )
 
-        useCase.import(request())
+        useCase.import(request()).result()
 
         val inserted = txRepo.inserted.single()
         assertThat(inserted.categoryId).isNull()
@@ -329,7 +413,7 @@ class DefaultImportStatementUseCaseTest {
             FakeNormalizer(), ruleEngine, FakeCategoryRuleRepository(rules), FakeDetectTransfersUseCase(), FakeCategorizeTransactionsUseCase(),
         )
 
-        useCase.import(request())
+        useCase.import(request()).result()
 
         assertThat(ruleEngine.rulesSeen).hasSize(2)
         ruleEngine.rulesSeen.forEach { assertThat(it).isEqualTo(rules) }

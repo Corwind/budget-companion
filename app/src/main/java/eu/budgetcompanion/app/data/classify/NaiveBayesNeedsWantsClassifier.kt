@@ -18,7 +18,11 @@ class NaiveBayesNeedsWantsClassifier : NeedsWantsClassifier {
         model.train(
             labeled.mapNotNull { transaction ->
                 val tag = transaction.needsWantsTag ?: return@mapNotNull null
-                buildFeatureText(transaction.rawDescription, transaction.normalizedMerchant, transaction.amountCents) to tag
+                WeightedExample(
+                    text = buildFeatureText(transaction.rawDescription, transaction.normalizedMerchant, transaction.amountCents),
+                    label = tag,
+                    weight = if (transaction.needsWantsManuallySet) MANUAL_LABEL_WEIGHT else 1,
+                )
             },
         )
     }

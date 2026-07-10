@@ -37,6 +37,7 @@ private class FakeTransactionRepository(initial: List<Transaction>) : Transactio
     override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {}
     override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?, manuallySet: Boolean) {}
     override suspend fun clearCategory(categoryId: Long) {}
+    override suspend fun findSimilarTransactionIds(referenceIds: List<Long>): List<Long> = emptyList()
 }
 
 private class FakeCategoryRepository(private val categories: List<Category>) : CategoryRepository {

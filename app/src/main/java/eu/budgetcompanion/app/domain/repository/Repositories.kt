@@ -62,6 +62,14 @@ interface TransactionRepository {
     suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?, manuallySet: Boolean)
     /** Reassigns every transaction on [categoryId] to Uncategorized — used before deleting a category. */
     suspend fun clearCategory(categoryId: Long)
+    /**
+     * Ids of every non-transfer transaction "similar" to any of [referenceIds] (excluding the
+     * reference ids themselves): the same signed amount, and either the same normalized merchant
+     * (when the reference has one) or the same account. Backs the manual "also apply to similar
+     * transactions" toggle so a single categorization can be extended to other occurrences of the
+     * same recurring transaction.
+     */
+    suspend fun findSimilarTransactionIds(referenceIds: List<Long>): List<Long>
 }
 
 interface ImportBatchRepository {

@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -20,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,10 +36,22 @@ import androidx.compose.ui.unit.dp
 import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.BankProfile
+import eu.budgetcompanion.app.domain.usecase.ImportProgress
 import eu.budgetcompanion.app.ui.viewmodel.ImportOutcome
 import eu.budgetcompanion.app.ui.viewmodel.ImportViewModel
 
 private const val CREATE_ACCOUNT_OPTION = "+ Create new account"
+
+/** Human-readable label for the currently-active pipeline step, shown next to a spinner. */
+internal fun importProgressLabel(step: ImportProgress): String = when (step) {
+    is ImportProgress.CheckingDuplicate -> "Checking for duplicate file"
+    is ImportProgress.Parsing -> "Parsing statement"
+    is ImportProgress.Deduplicating -> "Checking for duplicate rows"
+    is ImportProgress.Persisting -> "Saving transactions"
+    is ImportProgress.Categorizing -> "Categorizing transactions"
+    is ImportProgress.DetectingTransfers -> "Detecting transfers"
+    is ImportProgress.Done, is ImportProgress.Failed -> ""
+}
 
 /**
  * Resolves the label for the account dropdown. [candidates] is a snapshot taken at analyze() time
@@ -75,6 +91,20 @@ fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
 
     Column(modifier = modifier.fillMaxWidth().padding(16.dp)) {
         Text(text = "Import", style = MaterialTheme.typography.headlineSmall)
+
+        val isImporting = state.progress != null
+
+        state.progress?.let { step ->
+            Card(modifier = Modifier.padding(top = 16.dp).fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    Text(text = "Importing… (${importProgressLabel(step)})", modifier = Modifier.padding(start = 12.dp))
+                }
+            }
+        }
 
         val detected = state.detected
         if (detected == null) {
@@ -159,7 +189,7 @@ fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
 
                         Button(
                             onClick = { selectedAccountId?.let { viewModel.confirmImport(it) } },
-                            enabled = selectedAccountId != null,
+                            enabled = selectedAccountId != null && !isImporting,
                             modifier = Modifier.padding(top = 12.dp),
                         ) {
                             Text("Import")
@@ -255,7 +285,7 @@ fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
                                     viewModel.import(accountId, detected.fileName, detected.bytes, profileId)
                                 }
                             },
-                            enabled = selectedAccountId != null && selectedProfileId != null,
+                            enabled = selectedAccountId != null && selectedProfileId != null && !isImporting,
                             modifier = Modifier.padding(top = 12.dp),
                         ) {
                             Text("Import")
@@ -329,6 +359,8 @@ private fun CreateAccountDialog(
 ) {
     var name by remember { mutableStateOf("") }
     var accountNumber by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(AccountType.CHECKING) }
+    var typeMenuExpanded by remember { mutableStateOf(false) }
     var selectedBankId by remember { mutableStateOf(defaultBankProfileId) }
     var bankMenuExpanded by remember { mutableStateOf(false) }
 
@@ -343,6 +375,35 @@ private fun CreateAccountDialog(
                     label = { Text("Account name") },
                     modifier = Modifier.fillMaxWidth(),
                 )
+
+                ExposedDropdownMenuBox(
+                    expanded = typeMenuExpanded,
+                    onExpandedChange = { typeMenuExpanded = it },
+                    modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+                ) {
+                    OutlinedTextField(
+                        value = type.name,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Type") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeMenuExpanded) },
+                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = typeMenuExpanded,
+                        onDismissRequest = { typeMenuExpanded = false },
+                    ) {
+                        AccountType.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.name) },
+                                onClick = {
+                                    type = option
+                                    typeMenuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
 
                 if (bankProfiles.isNotEmpty()) {
                     val selectedBankName = bankProfiles.firstOrNull { it.id == selectedBankId }?.bankName
@@ -388,7 +449,7 @@ private fun CreateAccountDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onCreate(name, AccountType.CHECKING, selectedBankId, accountNumber.takeIf { it.isNotBlank() })
+                    onCreate(name, type, selectedBankId, accountNumber.takeIf { it.isNotBlank() })
                 },
                 enabled = name.isNotBlank(),
             ) {

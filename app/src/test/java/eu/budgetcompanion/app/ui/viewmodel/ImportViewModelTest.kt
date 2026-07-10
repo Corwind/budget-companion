@@ -9,11 +9,13 @@ import eu.budgetcompanion.app.domain.parser.StatementFormat
 import eu.budgetcompanion.app.domain.parser.StatementFormatDetector
 import eu.budgetcompanion.app.domain.repository.AccountRepository
 import eu.budgetcompanion.app.domain.repository.BankProfileRepository
+import eu.budgetcompanion.app.domain.usecase.ImportProgress
 import eu.budgetcompanion.app.domain.usecase.ImportRequest
 import eu.budgetcompanion.app.domain.usecase.ImportResult
 import eu.budgetcompanion.app.domain.usecase.ImportStatementUseCase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -64,14 +66,14 @@ private class FakeImportStatementUseCase(private val result: ImportResult) : Imp
     var lastRequest: ImportRequest? = null
     var lastCamtAccountId: Long? = null
 
-    override suspend fun import(request: ImportRequest): ImportResult {
+    override fun import(request: ImportRequest): Flow<ImportProgress> {
         lastRequest = request
-        return result
+        return flowOf(ImportProgress.Persisting, ImportProgress.Done(result))
     }
 
-    override suspend fun importCamt053(accountId: Long, fileName: String, bytes: ByteArray): ImportResult {
+    override fun importCamt053(accountId: Long, fileName: String, bytes: ByteArray): Flow<ImportProgress> {
         lastCamtAccountId = accountId
-        return result
+        return flowOf(ImportProgress.Persisting, ImportProgress.Done(result))
     }
 }
 
@@ -216,6 +218,22 @@ class ImportViewModelTest {
         advanceUntilIdle()
 
         assertThat(useCase.lastRequest?.accountId).isEqualTo(newId)
+        assertThat(viewModel.uiState.value.lastOutcome).isEqualTo(ImportOutcome.Success(success))
+    }
+
+    @Test
+    fun `confirmImport clears progress once the flow reaches its terminal state`() = runTest {
+        val account = Account(id = 5, name = "Checking", type = AccountType.CHECKING, bankProfileId = 1L)
+        val (viewModel, _) = vm(accounts = listOf(account), detector = FakeDetector(StatementFormat.Csv(profile(), accountNumber = null)))
+        advanceUntilIdle()
+
+        viewModel.analyze("file.csv", byteArrayOf(1))
+        advanceUntilIdle()
+
+        viewModel.confirmImport(5L)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.progress).isNull()
         assertThat(viewModel.uiState.value.lastOutcome).isEqualTo(ImportOutcome.Success(success))
     }
 

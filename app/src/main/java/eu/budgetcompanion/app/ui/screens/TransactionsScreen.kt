@@ -49,13 +49,16 @@ import eu.budgetcompanion.app.ui.viewmodel.TransactionsViewModel
 import eu.budgetcompanion.app.ui.viewmodel.resolveMerchantOrTransferInfo
 
 private const val UNCATEGORIZED_OPTION = "Uncategorized"
+private const val NOT_TAGGED_OPTION = "Not tagged"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var needsWantsMenuExpanded by remember { mutableStateOf(false) }
     var detailItem by remember { mutableStateOf<TransactionWithCategory?>(null) }
+    var includeSimilar by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.padding(16.dp)) {
         FilterButton(
@@ -81,14 +84,22 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
 
         if (state.selectionMode) {
             Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("${state.selectedIds.size} selected")
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("${state.selectedIds.size} selected")
+                        TextButton(onClick = { viewModel.clearSelection() }) {
+                            Text("Cancel")
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         ExposedDropdownMenuBox(
                             expanded = categoryMenuExpanded,
                             onExpandedChange = { categoryMenuExpanded = it },
@@ -106,7 +117,7 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
                                 DropdownMenuItem(
                                     text = { Text(UNCATEGORIZED_OPTION) },
                                     onClick = {
-                                        viewModel.applyCategoryToSelected(null)
+                                        viewModel.applyCategoryToSelected(null, includeSimilar)
                                         categoryMenuExpanded = false
                                     },
                                 )
@@ -114,16 +125,60 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
                                     DropdownMenuItem(
                                         text = { Text(category.name) },
                                         onClick = {
-                                            viewModel.applyCategoryToSelected(category.id)
+                                            viewModel.applyCategoryToSelected(category.id, includeSimilar)
                                             categoryMenuExpanded = false
                                         },
                                     )
                                 }
                             }
                         }
-                        TextButton(onClick = { viewModel.clearSelection() }) {
-                            Text("Cancel")
+                        ExposedDropdownMenuBox(
+                            expanded = needsWantsMenuExpanded,
+                            onExpandedChange = { needsWantsMenuExpanded = it },
+                        ) {
+                            OutlinedTextField(
+                                value = "Tag as…",
+                                onValueChange = {},
+                                readOnly = true,
+                                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                            )
+                            ExposedDropdownMenu(
+                                expanded = needsWantsMenuExpanded,
+                                onDismissRequest = { needsWantsMenuExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(NOT_TAGGED_OPTION) },
+                                    onClick = {
+                                        viewModel.applyNeedsWantsToSelected(null)
+                                        needsWantsMenuExpanded = false
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Needs") },
+                                    onClick = {
+                                        viewModel.applyNeedsWantsToSelected(NeedsWants.NEEDS)
+                                        needsWantsMenuExpanded = false
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Wants") },
+                                    onClick = {
+                                        viewModel.applyNeedsWantsToSelected(NeedsWants.WANTS)
+                                        needsWantsMenuExpanded = false
+                                    },
+                                )
+                            }
                         }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = includeSimilar, onCheckedChange = { includeSimilar = it })
+                        Text(
+                            "Also apply to similar transactions (same amount, merchant/account)",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
             }
@@ -259,7 +314,22 @@ private fun TransactionRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = "${item.categoryName} · ${transaction.date}", style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = "${item.categoryName} · ${transaction.date}", style = MaterialTheme.typography.bodySmall)
+                        when (transaction.needsWantsTag) {
+                            NeedsWants.NEEDS -> Text(
+                                text = " · Needs",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                            )
+                            NeedsWants.WANTS -> Text(
+                                text = " · Wants",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                            null -> {}
+                        }
+                    }
                     if (transaction.isTransfer) {
                         Text(
                             text = "Transfer",

@@ -97,6 +97,8 @@ class FakeTransactionRepository(private val recorder: CallRecorder? = null) : Tr
     override suspend fun clearCategory(categoryId: Long) {
         store.values.filter { it.categoryId == categoryId }.forEach { store[it.id] = it.copy(categoryId = null) }
     }
+
+    override suspend fun findSimilarTransactionIds(referenceIds: List<Long>): List<Long> = emptyList()
 }
 
 class FakeCategoryRepository(private val recorder: CallRecorder? = null) : CategoryRepository {
