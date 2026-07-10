@@ -8,11 +8,13 @@ import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
+import eu.budgetcompanion.app.domain.model.TransferCandidate
 import eu.budgetcompanion.app.domain.model.TransferDetectionResult
 import eu.budgetcompanion.app.domain.repository.AccountRepository
 import eu.budgetcompanion.app.domain.repository.CategoryRepository
 import eu.budgetcompanion.app.domain.repository.TransactionRepository
 import eu.budgetcompanion.app.domain.usecase.CategorizeTransactionsUseCase
+import eu.budgetcompanion.app.domain.usecase.ConfirmTransferUseCase
 import eu.budgetcompanion.app.domain.usecase.DetectTransfersUseCase
 import eu.budgetcompanion.app.domain.usecase.computeSimilarTransactionIds
 import java.time.LocalDate
@@ -112,6 +114,14 @@ private class FakeDetectTransfersUseCase : DetectTransfersUseCase {
     }
 }
 
+private class FakeConfirmTransferUseCase : ConfirmTransferUseCase {
+    val calls = mutableListOf<Pair<Long, Long>>()
+
+    override suspend fun confirm(outgoingId: Long, incomingId: Long) {
+        calls.add(outgoingId to incomingId)
+    }
+}
+
 private class TxFakeAccountRepository(initial: List<Account> = emptyList()) : AccountRepository {
     private val accounts = MutableStateFlow(initial)
     override suspend fun upsert(account: Account): Long {
@@ -137,7 +147,16 @@ class TransactionsViewModelTest {
         detectTransfers: FakeDetectTransfersUseCase = FakeDetectTransfersUseCase(),
         accountRepository: TxFakeAccountRepository = TxFakeAccountRepository(),
         sharedFilterStore: SharedFilterStore = SharedFilterStore(),
-    ) = TransactionsViewModel(transactionRepository, categoryRepository, categorize, detectTransfers, accountRepository, sharedFilterStore)
+        confirmTransfer: FakeConfirmTransferUseCase = FakeConfirmTransferUseCase(),
+    ) = TransactionsViewModel(
+        transactionRepository,
+        categoryRepository,
+        categorize,
+        detectTransfers,
+        accountRepository,
+        sharedFilterStore,
+        confirmTransfer,
+    )
 
     @Test
     fun `initial state is the default all-accounts all-time filter with no transactions`() = runTest {
@@ -292,6 +311,76 @@ class TransactionsViewModelTest {
         advanceUntilIdle()
 
         assertThat(detectTransfers.calls).isEqualTo(1)
+    }
+
+    @Test
+    fun `detectTransfersNow surfaces ambiguous candidates in ui state`() = runTest {
+        val candidate = TransferCandidate(
+            outgoing = tx(id = 1L, accountId = 1L, amountCents = -300_00),
+            incoming = tx(id = 2L, accountId = 2L, amountCents = 300_00),
+            dayGap = 0,
+        )
+        val detectTransfers = FakeDetectTransfersUseCase().apply {
+            result = TransferDetectionResult(emptyList(), listOf(candidate))
+        }
+        val viewModel = buildViewModel(detectTransfers = detectTransfers)
+        advanceUntilIdle()
+
+        viewModel.detectTransfersNow()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.ambiguousTransfers).containsExactly(candidate)
+    }
+
+    @Test
+    fun `confirmTransfer links the candidate and removes it from ambiguous transfers`() = runTest {
+        val candidate = TransferCandidate(
+            outgoing = tx(id = 1L, accountId = 1L, amountCents = -300_00),
+            incoming = tx(id = 2L, accountId = 2L, amountCents = 300_00),
+            dayGap = 0,
+        )
+        val otherCandidate = TransferCandidate(
+            outgoing = tx(id = 3L, accountId = 1L, amountCents = -50_00),
+            incoming = tx(id = 4L, accountId = 2L, amountCents = 50_00),
+            dayGap = 1,
+        )
+        val detectTransfers = FakeDetectTransfersUseCase().apply {
+            result = TransferDetectionResult(emptyList(), listOf(candidate, otherCandidate))
+        }
+        val confirmTransfer = FakeConfirmTransferUseCase()
+        val viewModel = buildViewModel(detectTransfers = detectTransfers, confirmTransfer = confirmTransfer)
+        advanceUntilIdle()
+        viewModel.detectTransfersNow()
+        advanceUntilIdle()
+
+        viewModel.confirmTransfer(candidate)
+        advanceUntilIdle()
+
+        assertThat(confirmTransfer.calls).containsExactly(1L to 2L)
+        assertThat(viewModel.uiState.value.ambiguousTransfers).containsExactly(otherCandidate)
+    }
+
+    @Test
+    fun `dismissAmbiguousTransfers clears the list without confirming anything`() = runTest {
+        val candidate = TransferCandidate(
+            outgoing = tx(id = 1L, accountId = 1L, amountCents = -300_00),
+            incoming = tx(id = 2L, accountId = 2L, amountCents = 300_00),
+            dayGap = 0,
+        )
+        val detectTransfers = FakeDetectTransfersUseCase().apply {
+            result = TransferDetectionResult(emptyList(), listOf(candidate))
+        }
+        val confirmTransfer = FakeConfirmTransferUseCase()
+        val viewModel = buildViewModel(detectTransfers = detectTransfers, confirmTransfer = confirmTransfer)
+        advanceUntilIdle()
+        viewModel.detectTransfersNow()
+        advanceUntilIdle()
+
+        viewModel.dismissAmbiguousTransfers()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.ambiguousTransfers).isEmpty()
+        assertThat(confirmTransfer.calls).isEmpty()
     }
 
     @Test

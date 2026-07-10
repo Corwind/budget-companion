@@ -26,6 +26,7 @@ class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.
                     container.detectTransfersUseCase,
                     container.accountRepository,
                     container.sharedFilterStore,
+                    container.confirmTransferUseCase,
                 )
 
             ImportViewModel::class.java ->

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.NeedsWants
+import eu.budgetcompanion.app.domain.model.TransferCandidate
 import eu.budgetcompanion.app.ui.components.FilterButton
 import eu.budgetcompanion.app.ui.format.formatCents
 import eu.budgetcompanion.app.ui.viewmodel.TransactionWithCategory
@@ -146,6 +147,66 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
             onDismiss = { detailItem = null },
         )
     }
+
+    if (state.ambiguousTransfers.isNotEmpty()) {
+        AmbiguousTransfersDialog(
+            candidates = state.ambiguousTransfers,
+            onConfirm = { viewModel.confirmTransfer(it) },
+            onDismiss = { viewModel.dismissAmbiguousTransfers() },
+        )
+    }
+}
+
+@Composable
+private fun AmbiguousTransfersDialog(
+    candidates: List<TransferCandidate>,
+    onConfirm: (TransferCandidate) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Possible transfers found") },
+        text = {
+            Column {
+                candidates.forEach { candidate ->
+                    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(candidate.outgoing.rawDescription, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "${formatCents(candidate.outgoing.amountCents)} · ${candidate.outgoing.date}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(candidate.incoming.rawDescription, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "${formatCents(candidate.incoming.amountCents)} · ${candidate.incoming.date}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = { onConfirm(candidate) },
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            ) {
+                                Text("Confirm")
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        },
+    )
 }
 
 @Composable
