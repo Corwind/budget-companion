@@ -169,6 +169,8 @@ internal class FakeTransactionRepository(
     override suspend fun clearCategory(categoryId: Long) {
         clearedCategoryIds.add(categoryId)
     }
+
+    override suspend fun findSimilarTransactionIds(referenceIds: List<Long>): List<Long> = emptyList()
 }
 
 internal class FakeTransactionClassifier(

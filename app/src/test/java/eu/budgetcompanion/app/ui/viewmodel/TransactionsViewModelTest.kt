@@ -24,12 +24,19 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 
-private fun tx(id: Long, accountId: Long, categoryId: Long? = null) = Transaction(
+private fun tx(
+    id: Long,
+    accountId: Long,
+    categoryId: Long? = null,
+    amountCents: Long = -100,
+    normalizedMerchant: String? = null,
+) = Transaction(
     id = id,
     accountId = accountId,
     date = LocalDate.of(2026, 1, 1),
-    amountCents = -100,
+    amountCents = amountCents,
     rawDescription = "desc$id",
+    normalizedMerchant = normalizedMerchant,
     categoryId = categoryId,
     dedupKey = "key$id",
 )
@@ -69,6 +76,22 @@ private class FakeTransactionRepository : TransactionRepository {
         allNonTransfer = allNonTransfer.map { if (it.id == id) it.copy(needsWantsTag = tag, needsWantsManuallySet = manuallySet) else it }
     }
     override suspend fun clearCategory(categoryId: Long) {}
+    override suspend fun findSimilarTransactionIds(referenceIds: List<Long>): List<Long> {
+        val referenceIdSet = referenceIds.toSet()
+        val refs = allNonTransfer.filter { it.id in referenceIdSet }
+        return allNonTransfer
+            .filter { tx ->
+                tx.id !in referenceIdSet &&
+                    refs.any { ref ->
+                        tx.amountCents == ref.amountCents &&
+                            (
+                                (ref.normalizedMerchant != null && tx.normalizedMerchant == ref.normalizedMerchant) ||
+                                    tx.accountId == ref.accountId
+                                )
+                    }
+            }
+            .map { it.id }
+    }
 }
 
 private class FakeCategoryRepository(
@@ -386,6 +409,49 @@ class TransactionsViewModelTest {
         advanceUntilIdle()
 
         assertThat(repository.bulkCategorizeCalls).isEmpty()
+    }
+
+    @Test
+    fun `applyCategoryToSelected with includeSimilar also recategorizes matching same-amount same-merchant transactions`() = runTest {
+        val repository = FakeTransactionRepository().apply {
+            allNonTransfer = listOf(
+                tx(id = 1L, accountId = 1L, amountCents = -500, normalizedMerchant = "NETFLIX"),
+                tx(id = 2L, accountId = 2L, amountCents = -500, normalizedMerchant = "NETFLIX"),
+                tx(id = 3L, accountId = 1L, amountCents = -500, normalizedMerchant = "SPOTIFY"),
+                tx(id = 4L, accountId = 1L, amountCents = -999, normalizedMerchant = "NETFLIX"),
+            )
+        }
+        val viewModel = buildViewModel(transactionRepository = repository)
+        advanceUntilIdle()
+        viewModel.enterSelectionMode(1L)
+
+        viewModel.applyCategoryToSelected(1L, includeSimilar = true)
+        advanceUntilIdle()
+
+        // id 2: same amount + same merchant (different account) -> similar. id 3: same amount +
+        // same account (different merchant) -> similar. id 4: same merchant but different amount -> not similar.
+        val call = repository.bulkCategorizeCalls.single()
+        assertThat(call.first.toSet()).containsExactly(1L, 2L, 3L)
+        assertThat(call.second).isEqualTo(1L)
+        assertThat(viewModel.uiState.value.selectionMode).isFalse()
+    }
+
+    @Test
+    fun `applyCategoryToSelected without includeSimilar only updates the selected ids`() = runTest {
+        val repository = FakeTransactionRepository().apply {
+            allNonTransfer = listOf(
+                tx(id = 1L, accountId = 1L, amountCents = -500, normalizedMerchant = "NETFLIX"),
+                tx(id = 2L, accountId = 1L, amountCents = -500, normalizedMerchant = "NETFLIX"),
+            )
+        }
+        val viewModel = buildViewModel(transactionRepository = repository)
+        advanceUntilIdle()
+        viewModel.enterSelectionMode(1L)
+
+        viewModel.applyCategoryToSelected(1L)
+        advanceUntilIdle()
+
+        assertThat(repository.bulkCategorizeCalls).containsExactly(listOf(1L) to 1L)
     }
 
     @Test

@@ -58,6 +58,7 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     var needsWantsMenuExpanded by remember { mutableStateOf(false) }
     var detailItem by remember { mutableStateOf<TransactionWithCategory?>(null) }
+    var includeSimilar by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.padding(16.dp)) {
         FilterButton(
@@ -116,7 +117,7 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
                                 DropdownMenuItem(
                                     text = { Text(UNCATEGORIZED_OPTION) },
                                     onClick = {
-                                        viewModel.applyCategoryToSelected(null)
+                                        viewModel.applyCategoryToSelected(null, includeSimilar)
                                         categoryMenuExpanded = false
                                     },
                                 )
@@ -124,7 +125,7 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
                                     DropdownMenuItem(
                                         text = { Text(category.name) },
                                         onClick = {
-                                            viewModel.applyCategoryToSelected(category.id)
+                                            viewModel.applyCategoryToSelected(category.id, includeSimilar)
                                             categoryMenuExpanded = false
                                         },
                                     )
@@ -168,6 +169,16 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
                                 )
                             }
                         }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = includeSimilar, onCheckedChange = { includeSimilar = it })
+                        Text(
+                            "Also apply to similar transactions (same amount, merchant/account)",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
             }

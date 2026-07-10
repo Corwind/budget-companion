@@ -61,4 +61,24 @@ class RoomTransactionRepository(private val dao: TransactionDao) : TransactionRe
         dao.setNeedsWantsTag(id, tag?.name, manuallySet)
 
     override suspend fun clearCategory(categoryId: Long) = dao.clearCategory(categoryId)
+
+    override suspend fun findSimilarTransactionIds(referenceIds: List<Long>): List<Long> {
+        if (referenceIds.isEmpty()) return emptyList()
+        val referenceIdSet = referenceIds.toSet()
+        val all = dao.getAllNonTransfer().map { it.toDomain() }
+        val refs = all.filter { it.id in referenceIdSet }
+        if (refs.isEmpty()) return emptyList()
+        return all
+            .filter { tx ->
+                tx.id !in referenceIdSet &&
+                    refs.any { ref ->
+                        tx.amountCents == ref.amountCents &&
+                            (
+                                (ref.normalizedMerchant != null && tx.normalizedMerchant == ref.normalizedMerchant) ||
+                                    tx.accountId == ref.accountId
+                                )
+                    }
+            }
+            .map { it.id }
+    }
 }

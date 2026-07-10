@@ -121,11 +121,16 @@ class TransactionsViewModel(
         _uiState.value = _uiState.value.copy(selectionMode = false, selectedIds = emptySet())
     }
 
-    fun applyCategoryToSelected(categoryId: Long?) {
+    fun applyCategoryToSelected(categoryId: Long?, includeSimilar: Boolean = false) {
         val ids = _uiState.value.selectedIds.toList()
         if (ids.isEmpty()) return
         viewModelScope.launch {
-            transactionRepository.bulkSetCategory(ids, categoryId)
+            val targetIds = if (includeSimilar) {
+                (ids + transactionRepository.findSimilarTransactionIds(ids)).distinct()
+            } else {
+                ids
+            }
+            transactionRepository.bulkSetCategory(targetIds, categoryId)
             clearSelection()
         }
     }
