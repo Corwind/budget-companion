@@ -121,6 +121,24 @@ interface ImportBatchDao {
 }
 
 @Dao
+interface WidgetConfigDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(widget: WidgetConfigEntity): Long
+
+    @Query("SELECT * FROM widget_configs ORDER BY position")
+    fun observeAll(): Flow<List<WidgetConfigEntity>>
+
+    @Query("SELECT COUNT(*) FROM widget_configs")
+    suspend fun count(): Int
+
+    @Query("DELETE FROM widget_configs WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("UPDATE widget_configs SET position = :position WHERE id = :id")
+    suspend fun updatePosition(id: Long, position: Int)
+}
+
+@Dao
 interface BankProfileDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(profile: BankProfileEntity): Long

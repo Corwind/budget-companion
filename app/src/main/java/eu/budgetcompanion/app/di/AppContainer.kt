@@ -17,6 +17,7 @@ import eu.budgetcompanion.app.data.repository.RoomCategoryRepository
 import eu.budgetcompanion.app.data.repository.RoomCategoryRuleRepository
 import eu.budgetcompanion.app.data.repository.RoomImportBatchRepository
 import eu.budgetcompanion.app.data.repository.RoomTransactionRepository
+import eu.budgetcompanion.app.data.repository.RoomWidgetConfigRepository
 import eu.budgetcompanion.app.data.transfer.DefaultTransferDetector
 import eu.budgetcompanion.app.domain.backup.BackupCipher
 import eu.budgetcompanion.app.domain.backup.BackupCodec
@@ -38,6 +39,7 @@ import eu.budgetcompanion.app.domain.repository.CategoryRepository
 import eu.budgetcompanion.app.domain.repository.CategoryRuleRepository
 import eu.budgetcompanion.app.domain.repository.ImportBatchRepository
 import eu.budgetcompanion.app.domain.repository.TransactionRepository
+import eu.budgetcompanion.app.domain.repository.WidgetConfigRepository
 import eu.budgetcompanion.app.domain.transfer.TransferDetector
 import eu.budgetcompanion.app.domain.usecase.CategorizeTransactionsUseCase
 import eu.budgetcompanion.app.domain.usecase.ConfirmTransferUseCase
@@ -70,6 +72,7 @@ class AppContainer(private val database: AppDatabase) {
     val categoryRuleRepository: CategoryRuleRepository by lazy { RoomCategoryRuleRepository(database.categoryRuleDao()) }
     val importBatchRepository: ImportBatchRepository by lazy { RoomImportBatchRepository(database.importBatchDao()) }
     val bankProfileRepository: BankProfileRepository by lazy { RoomBankProfileRepository(database.bankProfileDao()) }
+    val widgetConfigRepository: WidgetConfigRepository by lazy { RoomWidgetConfigRepository(database.widgetConfigDao()) }
 
     private val statementParser: StatementParser by lazy { CsvStatementParser() }
     private val camt053Parser: Camt053Parser by lazy { DefaultCamt053Parser() }

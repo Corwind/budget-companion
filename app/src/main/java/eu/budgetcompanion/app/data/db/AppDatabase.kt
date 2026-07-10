@@ -11,8 +11,9 @@ import androidx.room.RoomDatabase
         CategoryRuleEntity::class,
         ImportBatchEntity::class,
         BankProfileEntity::class,
+        WidgetConfigEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -22,4 +23,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun categoryRuleDao(): CategoryRuleDao
     abstract fun importBatchDao(): ImportBatchDao
     abstract fun bankProfileDao(): BankProfileDao
+    abstract fun widgetConfigDao(): WidgetConfigDao
 }

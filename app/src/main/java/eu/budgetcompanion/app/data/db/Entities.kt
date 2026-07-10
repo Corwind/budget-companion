@@ -93,6 +93,13 @@ data class ImportBatchEntity(
     val rowCount: Int,
 )
 
+@Entity(tableName = "widget_configs")
+data class WidgetConfigEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: String,
+    val position: Int,
+)
+
 @Entity(tableName = "bank_profiles")
 data class BankProfileEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

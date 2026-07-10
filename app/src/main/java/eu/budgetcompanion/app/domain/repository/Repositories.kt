@@ -7,6 +7,7 @@ import eu.budgetcompanion.app.domain.model.CategoryRule
 import eu.budgetcompanion.app.domain.model.ImportBatch
 import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
+import eu.budgetcompanion.app.domain.model.WidgetConfig
 import kotlinx.coroutines.flow.Flow
 
 interface AccountRepository {
@@ -61,6 +62,14 @@ interface CategoryRepository {
     fun observeAll(): Flow<List<Category>>
     suspend fun delete(id: Long)
     suspend fun count(): Int
+}
+
+interface WidgetConfigRepository {
+    suspend fun upsert(widget: WidgetConfig): Long
+    fun observeAll(): Flow<List<WidgetConfig>>
+    suspend fun count(): Int
+    suspend fun delete(id: Long)
+    suspend fun updatePosition(id: Long, position: Int)
 }
 
 interface CategoryRuleRepository {

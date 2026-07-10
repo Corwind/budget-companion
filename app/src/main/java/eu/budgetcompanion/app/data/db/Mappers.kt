@@ -10,6 +10,8 @@ import eu.budgetcompanion.app.domain.model.ImportBatch
 import eu.budgetcompanion.app.domain.model.MatcherType
 import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
+import eu.budgetcompanion.app.domain.model.WidgetConfig
+import eu.budgetcompanion.app.domain.model.WidgetType
 import java.time.LocalDate
 
 fun AccountEntity.toDomain(): Account = Account(
@@ -110,6 +112,18 @@ fun ImportBatch.toEntity(): ImportBatchEntity = ImportBatchEntity(
     checksum = checksum,
     bankProfileId = bankProfileId,
     rowCount = rowCount,
+)
+
+fun WidgetConfigEntity.toDomain(): WidgetConfig = WidgetConfig(
+    id = id,
+    type = WidgetType.valueOf(type),
+    position = position,
+)
+
+fun WidgetConfig.toEntity(): WidgetConfigEntity = WidgetConfigEntity(
+    id = id,
+    type = type.name,
+    position = position,
 )
 
 fun BankProfileEntity.toDomain(): BankProfile = BankProfile(

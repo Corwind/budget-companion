@@ -37,7 +37,12 @@ class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.
                 )
 
             ReportsViewModel::class.java ->
-                ReportsViewModel(container.reporting, container.sharedFilterStore, container.accountRepository)
+                ReportsViewModel(
+                    container.reporting,
+                    container.sharedFilterStore,
+                    container.accountRepository,
+                    container.widgetConfigRepository,
+                )
 
             BackupViewModel::class.java ->
                 BackupViewModel(container.exportBackupUseCase)
