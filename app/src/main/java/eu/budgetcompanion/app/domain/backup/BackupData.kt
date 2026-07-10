@@ -81,4 +81,7 @@ data class BackupTransaction(
     val transferPairId: Long?,
     val sourceBatchId: Long?,
     val dedupKey: String,
+    val bookedAtEpochSecond: Long? = null,
+    val categoryManuallySet: Boolean = false,
+    val needsWantsManuallySet: Boolean = false,
 )

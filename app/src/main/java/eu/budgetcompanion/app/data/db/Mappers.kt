@@ -13,6 +13,8 @@ import eu.budgetcompanion.app.domain.model.Transaction
 import eu.budgetcompanion.app.domain.model.WidgetConfig
 import eu.budgetcompanion.app.domain.model.WidgetType
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 
 fun AccountEntity.toDomain(): Account = Account(
     id = id,
@@ -45,6 +47,9 @@ fun TransactionEntity.toDomain(): Transaction = Transaction(
     transferPairId = transferPairId,
     sourceBatchId = sourceBatchId,
     dedupKey = dedupKey,
+    bookedAt = bookedAtEpochSecond?.let { LocalDateTime.ofEpochSecond(it, 0, ZoneOffset.UTC) },
+    categoryManuallySet = categoryManuallySet,
+    needsWantsManuallySet = needsWantsManuallySet,
 )
 
 fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
@@ -60,6 +65,9 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     transferPairId = transferPairId,
     sourceBatchId = sourceBatchId,
     dedupKey = dedupKey,
+    bookedAtEpochSecond = bookedAt?.toEpochSecond(ZoneOffset.UTC),
+    categoryManuallySet = categoryManuallySet,
+    needsWantsManuallySet = needsWantsManuallySet,
 )
 
 fun CategoryEntity.toDomain(): Category = Category(
