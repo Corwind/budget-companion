@@ -58,6 +58,23 @@ class DefaultStatementFormatDetectorTest {
     }
 
     @Test
+    fun `detects Revolut Consolidated and not the flat Revolut format`() {
+        val csv = """
+            "Current Accounts Summaries",,,,,,,
+            "Current Accounts Transaction Statements",,,,,,,
+            Date,Description,Category,"Money in/out",Balance,"Tax withheld","Other taxes",Fees
+            "Jan 1, 2026","Shop",Merchant,-€8.90,€91.10,€0.00,€0.00,€0.00
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val result = csv.detect()
+
+        assertThat(result).isInstanceOf(StatementFormat.Csv::class.java)
+        result as StatementFormat.Csv
+        assertThat(result.profile.bankName).isEqualTo("Revolut Consolidated")
+        assertThat(result.accountNumber).isNull()
+    }
+
+    @Test
     fun `detects Trade Republic`() {
         val csv = """
             "datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"

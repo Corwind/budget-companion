@@ -121,4 +121,6 @@ data class BankProfileEntity(
     val amountColumn: Int?,
     val debitColumn: Int?,
     val creditColumn: Int?,
+    val currencySymbol: String? = null,
+    val sectionTerminator: String? = null,
 )

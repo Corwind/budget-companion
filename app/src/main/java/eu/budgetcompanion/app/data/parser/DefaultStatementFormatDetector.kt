@@ -36,6 +36,8 @@ class DefaultStatementFormatDetector(
                 csv("Crédit Agricole", creditAgricoleAccount(text))
             text.contains("dateOp;dateVal;label") ->
                 csv("BoursoBank", boursoAccount(text))
+            text.contains("Current Accounts Transaction Statements") ->
+                csv("Revolut Consolidated", null)
             text.contains("Type,Product,Started Date,Completed Date,Description,Amount") ->
                 csv("Revolut", null)
             text.contains("\"datetime\",\"date\",\"account_type\"") ->

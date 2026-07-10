@@ -86,5 +86,32 @@ object SeedBankProfiles {
         amountColumn = 10,
     )
 
-    val profiles: List<BankProfile> = listOf(boursoBank, creditAgricole, revolut, tradeRepublic)
+    /**
+     * Revolut "consolidated statement" export — a multi-section report (account summaries, then a
+     * per-account-type transaction table each) rather than a flat transaction CSV. The current
+     * (checking) account's table starts after the header row
+     * `Date,Description,Category,"Money in/out",Balance,"Tax withheld","Other taxes",Fees` and ends
+     * at a `Total,...` row, before further tables for other account types (Flexible Cash Funds,
+     * Investment Services) later in the same file — [BankProfile.headerMarker] skips to the start,
+     * [BankProfile.sectionTerminator] stops before those unrelated tables. Amounts are quoted,
+     * comma-grouped, and carry a "€" symbol (e.g. `"-€2,000.00"`); dates are English month
+     * abbreviations (`Aug 22, 2023`).
+     */
+    private val revolutConsolidated = BankProfile(
+        bankName = "Revolut Consolidated",
+        delimiter = ',',
+        decimalSeparator = '.',
+        groupingSeparator = ',',
+        dateFormat = "MMM d, yyyy",
+        charset = "UTF-8",
+        headerMarker = "Date,Description,Category,",
+        sectionTerminator = "Total,",
+        currencySymbol = "€",
+        amountMode = AmountMode.SINGLE_SIGNED,
+        dateColumn = 0,
+        descriptionColumn = 1,
+        amountColumn = 3,
+    )
+
+    val profiles: List<BankProfile> = listOf(boursoBank, creditAgricole, revolut, revolutConsolidated, tradeRepublic)
 }

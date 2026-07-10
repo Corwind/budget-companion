@@ -11,6 +11,7 @@ import java.math.RoundingMode
 import java.nio.charset.Charset
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -29,7 +30,7 @@ class CsvStatementParser : StatementParser {
             .filterNot { record -> record.fields.all { it.isBlank() } }
 
         val marker = profile.headerMarker
-        val dataRows = when {
+        val afterHeader = when {
             // Skip the preamble: drop everything up to and including the header row.
             marker != null -> {
                 val headerIndex = records.indexOfFirst { it.raw.trimStart().startsWith(marker) }
@@ -37,6 +38,14 @@ class CsvStatementParser : StatementParser {
             }
             profile.hasHeader && records.isNotEmpty() -> records.drop(1)
             else -> records
+        }
+
+        val terminator = profile.sectionTerminator
+        val dataRows = if (terminator != null) {
+            val terminatorIndex = afterHeader.indexOfFirst { it.raw.trimStart().startsWith(terminator) }
+            if (terminatorIndex >= 0) afterHeader.take(terminatorIndex) else afterHeader
+        } else {
+            afterHeader
         }
 
         val transactions = mutableListOf<ParsedTransaction>()
@@ -55,7 +64,9 @@ class CsvStatementParser : StatementParser {
 
     private fun toTransaction(fields: List<String>, profile: BankProfile): ParsedTransaction {
         val dateText = column(fields, profile.dateColumn, "date")
-        val date = LocalDate.from(DateTimeFormatter.ofPattern(profile.dateFormat).parse(dateText))
+        // Locale.ENGLISH: bank exports use English month names/abbreviations regardless of the
+        // device's locale (e.g. Revolut's "Aug 22, 2023"), and numeric-only formats are unaffected.
+        val date = LocalDate.from(DateTimeFormatter.ofPattern(profile.dateFormat, Locale.ENGLISH).parse(dateText))
         val description = column(fields, profile.descriptionColumn, "description")
 
         val amountCents = when (profile.amountMode) {
@@ -96,6 +107,9 @@ class CsvStatementParser : StatementParser {
 
     private fun parseCents(raw: String, profile: BankProfile): Long {
         var normalized = raw
+        if (profile.currencySymbol != null) {
+            normalized = normalized.replace(profile.currencySymbol, "")
+        }
         if (profile.groupingSeparator != null) {
             normalized = normalized.replace(profile.groupingSeparator.toString(), "")
         }

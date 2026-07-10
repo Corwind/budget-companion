@@ -7,12 +7,13 @@ import org.junit.Test
 class SeedBankProfilesTest {
 
     @Test
-    fun `seeds include the four target banks`() {
+    fun `seeds include the target banks and formats`() {
         val names = SeedBankProfiles.profiles.map { it.bankName }
         assertThat(names).containsExactly(
             "BoursoBank",
             "Crédit Agricole",
             "Revolut",
+            "Revolut Consolidated",
             "Trade Republic",
         )
     }

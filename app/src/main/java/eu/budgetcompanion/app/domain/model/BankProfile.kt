@@ -29,6 +29,15 @@ data class BankProfile(
     val amountColumn: Int? = null,
     val debitColumn: Int? = null,
     val creditColumn: Int? = null,
+    /** Stripped from the amount column before numeric parsing — for exports that embed a currency symbol (e.g. "€1,041.10"). */
+    val currencySymbol: String? = null,
+    /**
+     * If set, the parser stops taking data rows at (and excludes) the first row whose raw text
+     * starts with this marker — for exports where the transaction table is followed by a summary
+     * row and/or further, differently-shaped sections in the same file (e.g. a Revolut consolidated
+     * statement's "Total" row, followed by other account types' tables). Null = read to EOF.
+     */
+    val sectionTerminator: String? = null,
 )
 
 enum class AmountMode {

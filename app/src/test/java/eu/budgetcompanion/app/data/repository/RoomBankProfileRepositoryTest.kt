@@ -74,6 +74,32 @@ class RoomBankProfileRepositoryTest {
     }
 
     @Test
+    fun upsertThenGetById_preservesHeaderMarkerSectionTerminatorAndCurrencySymbol() = runTest {
+        val id = repository.upsert(
+            BankProfile(
+                bankName = "Consolidated",
+                delimiter = ',',
+                decimalSeparator = '.',
+                groupingSeparator = ',',
+                dateFormat = "MMM d, yyyy",
+                headerMarker = "Date,Description,Category,",
+                sectionTerminator = "Total,",
+                currencySymbol = "€",
+                amountMode = AmountMode.SINGLE_SIGNED,
+                dateColumn = 0,
+                descriptionColumn = 1,
+                amountColumn = 3,
+            ),
+        )
+
+        val loaded = repository.getById(id)!!
+
+        assertThat(loaded.headerMarker).isEqualTo("Date,Description,Category,")
+        assertThat(loaded.sectionTerminator).isEqualTo("Total,")
+        assertThat(loaded.currencySymbol).isEqualTo("€")
+    }
+
+    @Test
     fun upsert_singleSigned_nullGroupingAndDebitCredit() = runTest {
         val id = repository.upsert(
             BankProfile(

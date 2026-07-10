@@ -17,6 +17,9 @@ class CsvStatementParserTest {
         dateFormat: String = "dd/MM/yyyy",
         charset: String = "UTF-8",
         hasHeader: Boolean = true,
+        headerMarker: String? = null,
+        sectionTerminator: String? = null,
+        currencySymbol: String? = null,
         dateColumn: Int = 0,
         descriptionColumn: Int = 1,
         amountColumn: Int = 2,
@@ -28,6 +31,9 @@ class CsvStatementParserTest {
         dateFormat = dateFormat,
         charset = charset,
         hasHeader = hasHeader,
+        headerMarker = headerMarker,
+        sectionTerminator = sectionTerminator,
+        currencySymbol = currencySymbol,
         amountMode = AmountMode.SINGLE_SIGNED,
         dateColumn = dateColumn,
         descriptionColumn = descriptionColumn,
@@ -247,5 +253,76 @@ class CsvStatementParserTest {
         val result = parser.parse(csv.bytes("ISO-8859-1"), signed(charset = "ISO-8859-1"))
 
         assertThat(result.transactions.single().rawDescription).isEqualTo("Café")
+    }
+
+    @Test
+    fun `currency symbol is stripped before amount parsing`() {
+        val csv = "date;label;amount\n01/01/2024;Rent;-€1.234,56"
+        val result = parser.parse(csv.bytes(), signed(groupingSeparator = '.', currencySymbol = "€"))
+
+        assertThat(result.errors).isEmpty()
+        assertThat(result.transactions.single().amountCents).isEqualTo(-123456)
+    }
+
+    @Test
+    fun `section terminator stops parsing before a trailing summary row and further sections`() {
+        val csv = listOf(
+            "date;label;amount",
+            "01/01/2024;A;-1,00",
+            "02/01/2024;B;-2,00",
+            "Total;;-3,00",
+            "date;label;amount",
+            "03/01/2024;C;-3,00",
+        ).joinToString("\n")
+        val result = parser.parse(csv.bytes(), signed(sectionTerminator = "Total;"))
+
+        assertThat(result.errors).isEmpty()
+        assertThat(result.transactions).hasSize(2)
+        assertThat(result.transactions.map { it.rawDescription }).containsExactly("A", "B").inOrder()
+    }
+
+    @Test
+    fun `section terminator with no match leaves all rows intact`() {
+        val csv = "date;label;amount\n01/01/2024;A;-1,00\n02/01/2024;B;-2,00"
+        val result = parser.parse(csv.bytes(), signed(sectionTerminator = "Total;"))
+
+        assertThat(result.transactions).hasSize(2)
+    }
+
+    @Test
+    fun `header marker and section terminator combine to bound a table found deep in a larger file`() {
+        val csv = listOf(
+            "Preamble line one",
+            "Preamble line two",
+            "date;label;amount",
+            "01/01/2024;A;-1,00",
+            "Total;;-1,00",
+            "Unrelated later section",
+            "date;label;amount",
+            "02/01/2024;NotIncluded;-2,00",
+        ).joinToString("\n")
+        val result = parser.parse(csv.bytes(), signed(headerMarker = "date;label;amount", sectionTerminator = "Total;"))
+
+        assertThat(result.errors).isEmpty()
+        assertThat(result.transactions).hasSize(1)
+        assertThat(result.transactions.single().rawDescription).isEqualTo("A")
+    }
+
+    @Test
+    fun `month name date format parses in English regardless of default locale`() {
+        val defaultLocale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.FRENCH)
+        try {
+            val csv = "date,label,amount\n\"Aug 22, 2023\",Shop,-9.99"
+            val result = parser.parse(
+                csv.bytes(),
+                signed(delimiter = ',', decimalSeparator = '.', dateFormat = "MMM d, yyyy"),
+            )
+
+            assertThat(result.errors).isEmpty()
+            assertThat(result.transactions.single().date).isEqualTo(LocalDate.of(2023, 8, 22))
+        } finally {
+            java.util.Locale.setDefault(defaultLocale)
+        }
     }
 }

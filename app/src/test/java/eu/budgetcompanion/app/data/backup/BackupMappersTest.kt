@@ -97,6 +97,28 @@ class BackupMappersTest {
     }
 
     @Test
+    fun `bank profile round-trips a header marker, section terminator and currency symbol`() {
+        val profile = BankProfile(
+            id = 11,
+            bankName = "Bank C",
+            delimiter = ',',
+            decimalSeparator = '.',
+            groupingSeparator = ',',
+            dateFormat = "MMM d, yyyy",
+            charset = "UTF-8",
+            headerMarker = "Date,Description,Category,",
+            sectionTerminator = "Total,",
+            currencySymbol = "€",
+            amountMode = AmountMode.SINGLE_SIGNED,
+            dateColumn = 0,
+            descriptionColumn = 1,
+            amountColumn = 3,
+        )
+
+        assertThat(profile.toBackup().toDomain()).isEqualTo(profile)
+    }
+
+    @Test
     fun `transaction round-trips a negative signed amount with no category and no needsWantsTag`() {
         val transaction = Transaction(
             id = 11,
