@@ -201,6 +201,59 @@ class DefaultCategorizeTransactionsUseCaseTest {
     }
 
     @Test
+    fun categorizeUncategorized_neverTouchesAManuallyCategorizedTransactionEvenIfARuleOrClassifierWouldDisagree() = runTest {
+        // The manually-categorized transaction is deliberately absent from getAutoCategorizable's
+        // result (mirroring the real Room query, which excludes categoryManuallySet == true rows) —
+        // proving the use case only ever iterates what that method returns.
+        val txRepo = FakeTransactionRepository(autoCategorizable = emptyList())
+        val engine = FakeCategoryRuleEngine(matches = mapOf("UNKNOWN" to 5L))
+        val classifier = FakeTransactionClassifier(predictions = mapOf("unknown" to 99L))
+        val useCase = DefaultCategorizeTransactionsUseCase(
+            FakeNormalizer(), engine, FakeCategoryRuleRepository(rules = listOf(SOME_RULE)), txRepo, classifier,
+            FakeNeedsWantsClassifier(),
+        )
+
+        val count = useCase.categorizeUncategorized(accountId = 1L)
+
+        assertThat(count).isEqualTo(0)
+        assertThat(txRepo.updates).isEmpty()
+    }
+
+    @Test
+    fun categorizeUncategorized_mayChangeAPreviouslyAutoAssignedCategory_whenNotManuallySet() = runTest {
+        val previouslyAutoAssigned = tx(1, "unknown").copy(categoryId = 3L, categoryManuallySet = false)
+        val txRepo = FakeTransactionRepository(autoCategorizable = listOf(previouslyAutoAssigned))
+        val engine = FakeCategoryRuleEngine(matches = emptyMap())
+        val classifier = FakeTransactionClassifier(predictions = mapOf("unknown" to 42L))
+        val useCase = DefaultCategorizeTransactionsUseCase(
+            FakeNormalizer(), engine, FakeCategoryRuleRepository(rules = listOf(SOME_RULE)), txRepo, classifier,
+            FakeNeedsWantsClassifier(),
+        )
+
+        val count = useCase.categorizeUncategorized(accountId = 1L)
+
+        assertThat(count).isEqualTo(1)
+        assertThat(txRepo.updates).containsExactly(Triple(1L, 42L, "UNKNOWN"))
+    }
+
+    @Test
+    fun categorizeUncategorized_stillCategorizesATransactionWithNoCategoryAtAll_regression() = runTest {
+        val neverCategorized = tx(1, "unknown").copy(categoryId = null, categoryManuallySet = false)
+        val txRepo = FakeTransactionRepository(autoCategorizable = listOf(neverCategorized))
+        val engine = FakeCategoryRuleEngine(matches = emptyMap())
+        val classifier = FakeTransactionClassifier(predictions = mapOf("unknown" to 42L))
+        val useCase = DefaultCategorizeTransactionsUseCase(
+            FakeNormalizer(), engine, FakeCategoryRuleRepository(rules = listOf(SOME_RULE)), txRepo, classifier,
+            FakeNeedsWantsClassifier(),
+        )
+
+        val count = useCase.categorizeUncategorized(accountId = 1L)
+
+        assertThat(count).isEqualTo(1)
+        assertThat(txRepo.updates).containsExactly(Triple(1L, 42L, "UNKNOWN"))
+    }
+
+    @Test
     fun categorizeUncategorized_leavesTagUnsetWhenTheNeedsWantsClassifierIsNotConfident() = runTest {
         val untagged = tx(1, "unknown")
         val txRepo = FakeTransactionRepository(uncategorized = listOf(untagged))

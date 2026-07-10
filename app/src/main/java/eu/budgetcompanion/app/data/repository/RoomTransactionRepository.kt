@@ -29,6 +29,9 @@ class RoomTransactionRepository(private val dao: TransactionDao) : TransactionRe
     override suspend fun getUncategorized(accountId: Long): List<Transaction> =
         dao.getUncategorized(accountId).map { it.toDomain() }
 
+    override suspend fun getAutoCategorizable(accountId: Long): List<Transaction> =
+        dao.getAutoCategorizable(accountId).map { it.toDomain() }
+
     override suspend fun getAllCategorized(): List<Transaction> =
         dao.getAllCategorized().map { it.toDomain() }
 

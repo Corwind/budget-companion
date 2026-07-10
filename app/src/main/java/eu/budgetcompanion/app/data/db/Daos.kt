@@ -44,6 +44,12 @@ interface TransactionDao {
     )
     suspend fun getUncategorized(accountId: Long): List<TransactionEntity>
 
+    @Query(
+        "SELECT * FROM transactions WHERE accountId = :accountId AND categoryManuallySet = 0 " +
+            "ORDER BY dateEpochDay DESC, id DESC",
+    )
+    suspend fun getAutoCategorizable(accountId: Long): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE categoryId IS NOT NULL")
     suspend fun getAllCategorized(): List<TransactionEntity>
 

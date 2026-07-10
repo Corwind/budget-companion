@@ -66,6 +66,9 @@ class FakeTransactionRepository(private val recorder: CallRecorder? = null) : Tr
     override suspend fun getUncategorized(accountId: Long): List<Transaction> =
         store.values.filter { it.accountId == accountId && it.categoryId == null }
 
+    override suspend fun getAutoCategorizable(accountId: Long): List<Transaction> =
+        store.values.filter { it.accountId == accountId && !it.categoryManuallySet }
+
     override suspend fun getAllCategorized(): List<Transaction> = store.values.filter { it.categoryId != null }
 
     override suspend fun getAllNeedsWantsTagged(): List<Transaction> = store.values.filter { it.needsWantsTag != null }

@@ -12,6 +12,13 @@ import eu.budgetcompanion.app.domain.repository.TransactionRepository
  * fallback for anything a rule doesn't catch — and needs its own training data, so it naturally
  * contributes nothing until the user has categorized enough transactions to bootstrap it.
  *
+ * Every call re-evaluates every transaction in the account that is not manually categorized
+ * ([eu.budgetcompanion.app.domain.model.Transaction.categoryManuallySet] == false) — including ones
+ * a previous automatic pass already assigned a category to — via
+ * [eu.budgetcompanion.app.domain.repository.TransactionRepository.getAutoCategorizable], so a
+ * later, better-trained pass can improve on an earlier automatic guess. It never touches anything
+ * the user categorized by hand.
+ *
  * Needs/wants has no rule-engine equivalent (manual-only), so [needsWantsClassifier] is the sole
  * automatic source of that tag; it may re-predict and overwrite a previous automatic guess, but
  * never touches a transaction whose tag was manually set by the user
@@ -32,17 +39,17 @@ class DefaultCategorizeTransactionsUseCase(
         needsWantsClassifier.train(transactionRepository.getAllNeedsWantsTagged())
 
         var count = 0
-        transactionRepository.getUncategorized(accountId).forEach { transaction ->
+        transactionRepository.getAutoCategorizable(accountId).forEach { transaction ->
             val normalized = normalizer.normalize(transaction.rawDescription)
             val ruleMatch = if (rules.isNotEmpty()) engine.categorize(normalized, transaction.rawDescription, rules) else null
-            val categoryId = ruleMatch ?: classifier.predict(transaction.rawDescription, normalized)
+            val categoryId = ruleMatch ?: classifier.predict(transaction.rawDescription, normalized, transaction.amountCents)
             if (categoryId != null) {
                 transactionRepository.updateCategorization(transaction.id, categoryId, normalized)
                 count++
             }
 
             if (!transaction.needsWantsManuallySet) {
-                val predictedTag = needsWantsClassifier.predict(transaction.rawDescription, normalized)
+                val predictedTag = needsWantsClassifier.predict(transaction.rawDescription, normalized, transaction.amountCents)
                 if (predictedTag != null) {
                     transactionRepository.setNeedsWantsTag(transaction.id, predictedTag, manuallySet = false)
                 }
