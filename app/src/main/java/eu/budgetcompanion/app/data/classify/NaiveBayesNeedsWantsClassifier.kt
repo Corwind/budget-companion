@@ -18,11 +18,11 @@ class NaiveBayesNeedsWantsClassifier : NeedsWantsClassifier {
         model.train(
             labeled.mapNotNull { transaction ->
                 val tag = transaction.needsWantsTag ?: return@mapNotNull null
-                joinDescriptionAndMerchant(transaction.rawDescription, transaction.normalizedMerchant) to tag
+                buildFeatureText(transaction.rawDescription, transaction.normalizedMerchant, transaction.amountCents) to tag
             },
         )
     }
 
-    override fun predict(description: String, merchant: String?): NeedsWants? =
-        model.predict(joinDescriptionAndMerchant(description, merchant))
+    override fun predict(description: String, merchant: String?, amountCents: Long): NeedsWants? =
+        model.predict(buildFeatureText(description, merchant, amountCents))
 }

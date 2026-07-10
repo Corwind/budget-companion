@@ -27,6 +27,14 @@ interface TransactionRepository {
     suspend fun existingDedupKeys(accountId: Long): Set<String>
     /** Transactions in an account that have no category yet, for on-demand categorization. */
     suspend fun getUncategorized(accountId: Long): List<Transaction>
+    /**
+     * Every transaction in an account whose category is not user-set
+     * ([Transaction.categoryManuallySet] == false) — both never-categorized transactions and ones
+     * a rule/classifier previously auto-assigned. Used by "categorize now" so a later, better-
+     * trained pass can improve on an earlier automatic guess, while never touching anything the
+     * user categorized by hand.
+     */
+    suspend fun getAutoCategorizable(accountId: Long): List<Transaction>
     /** Every already-categorized transaction, across all accounts — training data for the classifier. */
     suspend fun getAllCategorized(): List<Transaction>
     /** Every transaction with a manual needs/wants tag, across all accounts — training data for the needs/wants classifier. */

@@ -114,6 +114,8 @@ internal class FakeTransactionRepository(
     var nonTransfer: List<Transaction> = emptyList(),
     var categorized: List<Transaction> = emptyList(),
     var needsWantsTagged: List<Transaction> = emptyList(),
+    /** Defaults to [uncategorized] so existing callers that only set that keep working unchanged. */
+    private val autoCategorizable: List<Transaction>? = null,
 ) : TransactionRepository {
     val inserted = mutableListOf<Transaction>()
     val updates = mutableListOf<Triple<Long, Long?, String?>>()
@@ -137,6 +139,8 @@ internal class FakeTransactionRepository(
     override suspend fun existingDedupKeys(accountId: Long): Set<String> = existingKeys
 
     override suspend fun getUncategorized(accountId: Long): List<Transaction> = uncategorized
+
+    override suspend fun getAutoCategorizable(accountId: Long): List<Transaction> = autoCategorizable ?: uncategorized
 
     override suspend fun getAllCategorized(): List<Transaction> = categorized
 
@@ -175,7 +179,7 @@ internal class FakeTransactionClassifier(
         trainCalls.add(labeled)
     }
 
-    override fun predict(description: String, merchant: String?): Long? = predictions[description]
+    override fun predict(description: String, merchant: String?, amountCents: Long): Long? = predictions[description]
 }
 
 internal class FakeNeedsWantsClassifier(
@@ -187,7 +191,7 @@ internal class FakeNeedsWantsClassifier(
         trainCalls.add(labeled)
     }
 
-    override fun predict(description: String, merchant: String?): NeedsWants? = predictions[description]
+    override fun predict(description: String, merchant: String?, amountCents: Long): NeedsWants? = predictions[description]
 }
 
 internal class FakeImportBatchRepository(

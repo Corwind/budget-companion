@@ -29,7 +29,7 @@ class NaiveBayesTransactionClassifierPerformanceTest {
         val elapsedMs = measureTimeMillis {
             classifier.train(transactions)
             repeat(1_000) { i ->
-                classifier.predict("${merchants[i % merchants.size]} PURCHASE ${i + 10_000}", null)
+                classifier.predict("${merchants[i % merchants.size]} PURCHASE ${i + 10_000}", null, -100L)
             }
         }
 

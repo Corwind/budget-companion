@@ -67,6 +67,34 @@ class RoomTransactionCategorizationTest {
     }
 
     @Test
+    fun getAutoCategorizable_includesNeverCategorizedAndPreviouslyAutoAssignedRows() = runTest {
+        val ids = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "never-categorized", categoryId = null, dedupKey = "1"),
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 2, 1), amountCents = 2, rawDescription = "auto-assigned", categoryId = 5L, categoryManuallySet = false, dedupKey = "2"),
+            ),
+        )
+
+        val autoCategorizable = repository.getAutoCategorizable(accountId)
+
+        assertThat(autoCategorizable.map { it.id }).containsExactly(ids[1], ids[0]).inOrder()
+    }
+
+    @Test
+    fun getAutoCategorizable_excludesManuallyCategorizedRows() = runTest {
+        val ids = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = 1, rawDescription = "manually-categorized", categoryId = 5L, categoryManuallySet = true, dedupKey = "1"),
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 2), amountCents = 2, rawDescription = "never-categorized", categoryId = null, dedupKey = "2"),
+            ),
+        )
+
+        val autoCategorizable = repository.getAutoCategorizable(accountId)
+
+        assertThat(autoCategorizable.map { it.id }).containsExactly(ids[1])
+    }
+
+    @Test
     fun updateCategorization_setsCategoryIdAndNormalizedMerchant() = runTest {
         val id = repository.insertAll(
             listOf(
