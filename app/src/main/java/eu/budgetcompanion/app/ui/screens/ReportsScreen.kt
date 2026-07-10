@@ -1,10 +1,12 @@
 package eu.budgetcompanion.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,9 +40,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import eu.budgetcompanion.app.domain.model.WidgetConfig
 import eu.budgetcompanion.app.domain.model.WidgetType
 import eu.budgetcompanion.app.domain.report.PeriodSummary
+import eu.budgetcompanion.app.ui.chart.ExpandedBarChart
+import eu.budgetcompanion.app.ui.chart.ExpandedPieChart
 import eu.budgetcompanion.app.ui.components.FilterButton
 import eu.budgetcompanion.app.ui.format.formatCents
 import eu.budgetcompanion.app.ui.viewmodel.ReportsUiState
@@ -51,14 +58,24 @@ import eu.budgetcompanion.app.ui.widget.TextAnnualWidget
 import eu.budgetcompanion.app.ui.widget.TextCategoriesWidget
 import eu.budgetcompanion.app.ui.widget.TextMonthlyWidget
 import eu.budgetcompanion.app.ui.widget.TextNeedsWantsWidget
+import eu.budgetcompanion.app.ui.widget.categoryBarEntries
+import eu.budgetcompanion.app.ui.widget.categoryPieSlices
+import eu.budgetcompanion.app.ui.widget.needsWantsPieSlices
 
 private const val ITEM_HEIGHT_DP = 64
+
+private val EXPANDABLE_WIDGET_TYPES = setOf(
+    WidgetType.PIE_CATEGORY,
+    WidgetType.BAR_CATEGORY,
+    WidgetType.NEEDS_WANTS_CHART,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportsScreen(viewModel: ReportsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     var showAddWidgetDialog by remember { mutableStateOf(false) }
+    var expandedWidget by remember { mutableStateOf<WidgetConfig?>(null) }
 
     Column(
         modifier = modifier
@@ -92,6 +109,7 @@ fun ReportsScreen(viewModel: ReportsViewModel, modifier: Modifier = Modifier) {
             editMode = state.editMode,
             onMove = { id, index -> viewModel.moveToPosition(id, index) },
             onRemove = { viewModel.removeWidget(it) },
+            onExpand = { expandedWidget = it },
         )
 
         if (state.editMode) {
@@ -110,6 +128,48 @@ fun ReportsScreen(viewModel: ReportsViewModel, modifier: Modifier = Modifier) {
             },
         )
     }
+
+    expandedWidget?.let { widget ->
+        ExpandedWidgetDialog(widget = widget, state = state, onDismiss = { expandedWidget = null })
+    }
+}
+
+@Composable
+private fun ExpandedWidgetDialog(widget: WidgetConfig, state: ReportsUiState, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                when (widget.type) {
+                    WidgetType.BAR_CATEGORY -> ExpandedBarChart(
+                        entries = categoryBarEntries(state.categoryBreakdown),
+                        modifier = Modifier.height(240.dp),
+                    )
+                    WidgetType.PIE_CATEGORY -> ExpandedPieChart(
+                        slices = categoryPieSlices(state.categoryBreakdown),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    WidgetType.NEEDS_WANTS_CHART -> {
+                        val breakdown = state.needsWantsBreakdown
+                        if (breakdown != null) {
+                            ExpandedPieChart(
+                                slices = needsWantsPieSlices(breakdown),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    else -> Unit
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Close")
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -118,6 +178,7 @@ private fun WidgetList(
     editMode: Boolean,
     onMove: (id: Long, targetIndex: Int) -> Unit,
     onRemove: (Long) -> Unit,
+    onExpand: (WidgetConfig) -> Unit,
 ) {
     val density = LocalDensity.current
     val itemHeightPx = with(density) { ITEM_HEIGHT_DP.dp.toPx() }
@@ -154,7 +215,12 @@ private fun WidgetList(
                             },
                     )
                 }
-                Card(modifier = Modifier.weight(1f)) {
+                val isExpandable = !editMode && widget.type in EXPANDABLE_WIDGET_TYPES
+                Card(
+                    modifier = Modifier
+                        .weight(1f)
+                        .let { if (isExpandable) it.clickable { onExpand(widget) } else it },
+                ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         WidgetContent(widget, state)
                     }

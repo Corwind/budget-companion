@@ -1,5 +1,8 @@
 package eu.budgetcompanion.app.ui.chart
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -69,5 +72,25 @@ fun BarChart(entries: List<BarEntry>, modifier: Modifier = Modifier) {
         ),
         modelProducer = modelProducer,
         modifier = modifier,
+    )
+}
+
+private val EXPANDED_BAR_MIN_WIDTH_DP = 72.dp
+
+/**
+ * An expanded, horizontally scrollable variant of [BarChart] that reserves a fixed minimum width
+ * per bar so that a large number of [entries] spreads out instead of squeezing bars together.
+ * Empty input renders nothing.
+ */
+@Composable
+fun ExpandedBarChart(entries: List<BarEntry>, modifier: Modifier = Modifier) {
+    if (entries.isEmpty()) return
+    val chartWidth = EXPANDED_BAR_MIN_WIDTH_DP * entries.size
+
+    BarChart(
+        entries = entries,
+        modifier = modifier
+            .horizontalScroll(rememberScrollState())
+            .width(chartWidth),
     )
 }

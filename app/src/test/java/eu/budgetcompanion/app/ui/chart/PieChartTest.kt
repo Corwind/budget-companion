@@ -53,4 +53,44 @@ class PieChartTest {
 
         assertThat(angles).containsExactly(180f, 180f).inOrder()
     }
+
+    @Test
+    fun `slice percentages sum to approximately 100`() {
+        val slices = listOf(
+            PieSlice("A", 100, Color.Red),
+            PieSlice("B", 200, Color.Blue),
+            PieSlice("C", 300, Color.Green),
+        )
+
+        val percentages = computeSlicePercentages(slices)
+
+        assertThat(percentages.sum()).isWithin(0.01).of(100.0)
+    }
+
+    @Test
+    fun `a single slice gets 100 percent`() {
+        val slices = listOf(PieSlice("All", 500, Color.Red))
+
+        val percentages = computeSlicePercentages(slices)
+
+        assertThat(percentages).containsExactly(100.0)
+    }
+
+    @Test
+    fun `empty or all-zero total returns all zero percentages without dividing by zero`() {
+        assertThat(computeSlicePercentages(emptyList())).isEmpty()
+        assertThat(computeSlicePercentages(listOf(PieSlice("Empty", 0, Color.Red)))).containsExactly(0.0)
+    }
+
+    @Test
+    fun `percentages are proportional to each slice's value`() {
+        val slices = listOf(
+            PieSlice("Small", 100, Color.Red),
+            PieSlice("Big", 200, Color.Blue),
+        )
+
+        val percentages = computeSlicePercentages(slices)
+
+        assertThat(percentages[1]).isWithin(0.001).of(percentages[0] * 2)
+    }
 }
