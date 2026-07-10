@@ -1,5 +1,6 @@
 package eu.budgetcompanion.app.ui.screens
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.budgetcompanion.app.ui.components.FilterButton
 import eu.budgetcompanion.app.ui.format.formatCents
@@ -58,7 +61,7 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
                 .padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(onClick = { viewModel.categorizeNow() }, enabled = state.singleAccountId != null) {
+            Button(onClick = { viewModel.categorizeNow() }, enabled = state.categorizableAccountIds.isNotEmpty()) {
                 Text("Categorize now")
             }
             Button(onClick = { viewModel.detectTransfersNow() }) {
@@ -144,11 +147,13 @@ private fun TransactionRow(
     onLongPress: () -> Unit,
 ) {
     val transaction = item.transaction
+    val categoryColor = remember(item.categoryColor) { Color(AndroidColor.parseColor(item.categoryColor)) }
     Card(
         modifier = Modifier.fillMaxWidth().combinedClickable(
             onClick = { if (selectionMode) onSelect() },
             onLongClick = onLongPress,
         ),
+        colors = CardDefaults.cardColors(containerColor = categoryColor.copy(alpha = 0.15f)),
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selectionMode) {
@@ -157,11 +162,14 @@ private fun TransactionRow(
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = transaction.normalizedMerchant ?: transaction.rawDescription,
                         style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = formatCents(transaction.amountCents),
@@ -172,16 +180,16 @@ private fun TransactionRow(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = transaction.date.toString(), style = MaterialTheme.typography.bodySmall)
                     Text(text = item.categoryName, style = MaterialTheme.typography.bodySmall)
-                }
-                if (transaction.isTransfer) {
-                    Text(
-                        text = "Transfer",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    if (transaction.isTransfer) {
+                        Text(
+                            text = "Transfer",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
         }

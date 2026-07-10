@@ -149,6 +149,19 @@ class TransactionsViewModelTest {
     }
 
     @Test
+    fun `transactions carry the category color, defaulting to neutral gray when uncategorized`() = runTest {
+        val repository = FakeTransactionRepository().apply {
+            allNonTransfer = listOf(tx(id = 1L, accountId = 1L, categoryId = 1L), tx(id = 2L, accountId = 2L))
+        }
+        val viewModel = buildViewModel(transactionRepository = repository)
+        advanceUntilIdle()
+
+        val colorsByCategory = viewModel.uiState.value.transactions.associate { it.categoryName to it.categoryColor }
+        assertThat(colorsByCategory["Groceries"]).isEqualTo("#111111")
+        assertThat(colorsByCategory["Uncategorized"]).isEqualTo("#9E9E9E")
+    }
+
+    @Test
     fun `updateFilter to a single account narrows the transaction list`() = runTest {
         val repository = FakeTransactionRepository().apply {
             allNonTransfer = listOf(tx(id = 3L, accountId = 5L, categoryId = 1L), tx(id = 4L, accountId = 6L))
@@ -165,9 +178,24 @@ class TransactionsViewModelTest {
     }
 
     @Test
-    fun `categorizeNow does nothing when the filter does not narrow to a single account`() = runTest {
+    fun `categorizeNow does nothing when there are no accounts at all`() = runTest {
         val categorize = FakeCategorizeTransactionsUseCase()
         val viewModel = buildViewModel(categorize = categorize)
+        advanceUntilIdle()
+
+        viewModel.categorizeNow()
+        advanceUntilIdle()
+
+        assertThat(categorize.calls).isEmpty()
+    }
+
+    @Test
+    fun `categorizeNow does nothing when the filter explicitly narrows to no accounts`() = runTest {
+        val categorize = FakeCategorizeTransactionsUseCase()
+        val account = Account(id = 1L, name = "Checking", type = AccountType.CHECKING)
+        val viewModel = buildViewModel(categorize = categorize, accountRepository = TxFakeAccountRepository(listOf(account)))
+        advanceUntilIdle()
+        viewModel.updateFilter(SharedFilter(accountIds = emptySet()))
         advanceUntilIdle()
 
         viewModel.categorizeNow()
@@ -194,7 +222,7 @@ class TransactionsViewModelTest {
     }
 
     @Test
-    fun `categorizeNow does nothing when multiple accounts are selected`() = runTest {
+    fun `categorizeNow calls use case for every account when multiple accounts are selected`() = runTest {
         val categorize = FakeCategorizeTransactionsUseCase()
         val viewModel = buildViewModel(categorize = categorize)
         advanceUntilIdle()
@@ -204,7 +232,23 @@ class TransactionsViewModelTest {
         viewModel.categorizeNow()
         advanceUntilIdle()
 
-        assertThat(categorize.calls).isEmpty()
+        assertThat(categorize.calls).containsExactly(1L, 2L)
+    }
+
+    @Test
+    fun `categorizeNow calls use case for every known account when the filter is unscoped to all accounts`() = runTest {
+        val categorize = FakeCategorizeTransactionsUseCase()
+        val accounts = listOf(
+            Account(id = 1L, name = "Checking", type = AccountType.CHECKING),
+            Account(id = 2L, name = "Savings", type = AccountType.SAVINGS),
+        )
+        val viewModel = buildViewModel(categorize = categorize, accountRepository = TxFakeAccountRepository(accounts))
+        advanceUntilIdle()
+
+        viewModel.categorizeNow()
+        advanceUntilIdle()
+
+        assertThat(categorize.calls).containsExactly(1L, 2L)
     }
 
     @Test
