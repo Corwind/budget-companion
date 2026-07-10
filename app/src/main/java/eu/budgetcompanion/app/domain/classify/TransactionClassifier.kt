@@ -10,6 +10,10 @@ import eu.budgetcompanion.app.domain.model.Transaction
 interface TransactionClassifier {
     suspend fun train(labeled: List<Transaction>)
 
-    /** @return a predicted categoryId, or null when untrained or not confident enough to guess. */
-    fun predict(description: String, merchant: String?): Long?
+    /**
+     * @param amountCents the transaction's signed amount, used as a coarse recurrence signal
+     *   (same/similar amount reinforces similar past transactions) alongside the text.
+     * @return a predicted categoryId, or null when untrained or not confident enough to guess.
+     */
+    fun predict(description: String, merchant: String?, amountCents: Long): Long?
 }

@@ -7,13 +7,15 @@ import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
-private fun tx(description: String, tag: NeedsWants?) = Transaction(
+private var nextDedupKey = 0
+
+private fun tx(description: String, tag: NeedsWants?, amountCents: Long = -100L) = Transaction(
     accountId = 1L,
     date = LocalDate.of(2026, 1, 1),
-    amountCents = -100,
+    amountCents = amountCents,
     rawDescription = description,
     needsWantsTag = tag,
-    dedupKey = description,
+    dedupKey = "$description-${nextDedupKey++}",
 )
 
 class NaiveBayesNeedsWantsClassifierTest {
@@ -38,8 +40,8 @@ class NaiveBayesNeedsWantsClassifierTest {
         val classifier = NaiveBayesNeedsWantsClassifier()
         classifier.train(needsExamples + wantsExamples)
 
-        assertThat(classifier.predict("SNCF TRAIN TICKET 99", null)).isEqualTo(NeedsWants.NEEDS)
-        assertThat(classifier.predict("UBER TRIP 999", null)).isEqualTo(NeedsWants.WANTS)
+        assertThat(classifier.predict("SNCF TRAIN TICKET 99", null, -100L)).isEqualTo(NeedsWants.NEEDS)
+        assertThat(classifier.predict("UBER TRIP 999", null, -100L)).isEqualTo(NeedsWants.WANTS)
     }
 
     @Test
@@ -47,7 +49,7 @@ class NaiveBayesNeedsWantsClassifierTest {
         val classifier = NaiveBayesNeedsWantsClassifier()
         classifier.train(needsExamples + wantsExamples)
 
-        assertThat(classifier.predict("ZZZQQQXXX NONSENSE TOKEN", null)).isNull()
+        assertThat(classifier.predict("ZZZQQQXXX NONSENSE TOKEN", null, -100L)).isNull()
     }
 
     @Test
@@ -55,14 +57,14 @@ class NaiveBayesNeedsWantsClassifierTest {
         val classifier = NaiveBayesNeedsWantsClassifier()
         classifier.train(needsExamples.take(2))
 
-        assertThat(classifier.predict("SNCF TRAIN TICKET 99", null)).isNull()
+        assertThat(classifier.predict("SNCF TRAIN TICKET 99", null, -100L)).isNull()
     }
 
     @Test
     fun `returns null when never trained`() {
         val classifier = NaiveBayesNeedsWantsClassifier()
 
-        assertThat(classifier.predict("SNCF TRAIN TICKET 99", null)).isNull()
+        assertThat(classifier.predict("SNCF TRAIN TICKET 99", null, -100L)).isNull()
     }
 
     @Test
@@ -73,18 +75,18 @@ class NaiveBayesNeedsWantsClassifierTest {
         )
         classifier.train(untagged)
 
-        assertThat(classifier.predict("A", null)).isNull()
+        assertThat(classifier.predict("A", null, -100L)).isNull()
     }
 
     @Test
     fun `retraining picks up newly tagged transactions with no caching of the old model`() = runTest {
         val classifier = NaiveBayesNeedsWantsClassifier()
         classifier.train(needsExamples)
-        assertThat(classifier.predict("UBER TRIP 999", null)).isNull()
+        assertThat(classifier.predict("UBER TRIP 999", null, -100L)).isNull()
 
         classifier.train(needsExamples + wantsExamples)
 
-        assertThat(classifier.predict("UBER TRIP 999", null)).isEqualTo(NeedsWants.WANTS)
+        assertThat(classifier.predict("UBER TRIP 999", null, -100L)).isEqualTo(NeedsWants.WANTS)
     }
 
     @Test
@@ -92,6 +94,17 @@ class NaiveBayesNeedsWantsClassifierTest {
         val classifier = NaiveBayesNeedsWantsClassifier()
         classifier.train(needsExamples + wantsExamples)
 
-        assertThat(classifier.predict("payment 12345", "UBER")).isEqualTo(NeedsWants.WANTS)
+        assertThat(classifier.predict("payment 12345", "UBER", -100L)).isEqualTo(NeedsWants.WANTS)
+    }
+
+    @Test
+    fun `amount bucket lets identical-amount transactions be tagged when text alone is ambiguous`() = runTest {
+        val needsAtLowAmount = List(5) { tx("RECURRING PAYMENT", NeedsWants.NEEDS, amountCents = -999L) }
+        val wantsAtHighAmount = List(5) { tx("RECURRING PAYMENT", NeedsWants.WANTS, amountCents = -2499L) }
+        val classifier = NaiveBayesNeedsWantsClassifier()
+        classifier.train(needsAtLowAmount + wantsAtHighAmount)
+
+        assertThat(classifier.predict("RECURRING PAYMENT", null, -999L)).isEqualTo(NeedsWants.NEEDS)
+        assertThat(classifier.predict("RECURRING PAYMENT", null, -2499L)).isEqualTo(NeedsWants.WANTS)
     }
 }
