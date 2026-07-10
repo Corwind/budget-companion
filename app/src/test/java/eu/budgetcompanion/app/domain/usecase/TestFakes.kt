@@ -252,12 +252,27 @@ internal class FakeTransferDetector(
 
 internal class FakeDetectTransfersUseCase(
     var result: TransferDetectionResult = TransferDetectionResult(emptyList(), emptyList()),
+    private val callOrder: MutableList<String>? = null,
 ) : DetectTransfersUseCase {
     var calls: Int = 0
 
     override suspend fun detectAndAutoLink(): TransferDetectionResult {
         calls++
+        callOrder?.add("detectTransfers")
         return result
+    }
+}
+
+internal class FakeCategorizeTransactionsUseCase(
+    var returnValue: Int = 0,
+    private val callOrder: MutableList<String>? = null,
+) : CategorizeTransactionsUseCase {
+    val calls = mutableListOf<Long>()
+
+    override suspend fun categorizeUncategorized(accountId: Long): Int {
+        calls.add(accountId)
+        callOrder?.add("categorize")
+        return returnValue
     }
 }
 
