@@ -6,6 +6,7 @@ import eu.budgetcompanion.app.data.db.toEntity
 import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import eu.budgetcompanion.app.domain.repository.TransactionRepository
+import eu.budgetcompanion.app.domain.usecase.computeSimilarTransactionIds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -64,21 +65,7 @@ class RoomTransactionRepository(private val dao: TransactionDao) : TransactionRe
 
     override suspend fun findSimilarTransactionIds(referenceIds: List<Long>): List<Long> {
         if (referenceIds.isEmpty()) return emptyList()
-        val referenceIdSet = referenceIds.toSet()
         val all = dao.getAllNonTransfer().map { it.toDomain() }
-        val refs = all.filter { it.id in referenceIdSet }
-        if (refs.isEmpty()) return emptyList()
-        return all
-            .filter { tx ->
-                tx.id !in referenceIdSet &&
-                    refs.any { ref ->
-                        tx.amountCents == ref.amountCents &&
-                            (
-                                (ref.normalizedMerchant != null && tx.normalizedMerchant == ref.normalizedMerchant) ||
-                                    tx.accountId == ref.accountId
-                                )
-                    }
-            }
-            .map { it.id }
+        return computeSimilarTransactionIds(all, referenceIds)
     }
 }
