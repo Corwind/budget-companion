@@ -29,6 +29,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE accountId = :accountId ORDER BY dateEpochDay DESC, id DESC")
     suspend fun getByAccount(accountId: Long): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    suspend fun getById(id: Long): TransactionEntity?
+
     @Query("SELECT * FROM transactions WHERE accountId = :accountId ORDER BY dateEpochDay DESC, id DESC")
     fun observeByAccount(accountId: Long): Flow<List<TransactionEntity>>
 

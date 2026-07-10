@@ -17,6 +17,9 @@ class RoomTransactionRepository(private val dao: TransactionDao) : TransactionRe
     override suspend fun getByAccount(accountId: Long): List<Transaction> =
         dao.getByAccount(accountId).map { it.toDomain() }
 
+    override suspend fun getById(id: Long): Transaction? =
+        dao.getById(id)?.toDomain()
+
     override fun observeByAccount(accountId: Long): Flow<List<Transaction>> =
         dao.observeByAccount(accountId).map { list -> list.map { it.toDomain() } }
 

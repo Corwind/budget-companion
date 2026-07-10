@@ -129,6 +129,9 @@ internal class FakeTransactionRepository(
 
     override suspend fun getByAccount(accountId: Long): List<Transaction> = emptyList()
 
+    override suspend fun getById(id: Long): Transaction? =
+        (inserted + nonTransfer + categorized + needsWantsTagged).firstOrNull { it.id == id }
+
     override fun observeByAccount(accountId: Long): Flow<List<Transaction>> = flowOf(emptyList())
 
     override suspend fun existingDedupKeys(accountId: Long): Set<String> = existingKeys

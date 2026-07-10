@@ -131,6 +131,25 @@ class RoomTransactionRepositoryTest {
     }
 
     @Test
+    fun getById_returnsTheMatchingTransaction() = runTest {
+        val ids = repository.insertAll(
+            listOf(
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 1), amountCents = -500, rawDescription = "one", dedupKey = "1"),
+                Transaction(accountId = accountId, date = LocalDate.of(2026, 1, 2), amountCents = -600, rawDescription = "two", dedupKey = "2"),
+            ),
+        )
+
+        val loaded = repository.getById(ids[1])
+
+        assertThat(loaded?.rawDescription).isEqualTo("two")
+    }
+
+    @Test
+    fun getById_returnsNullWhenNoTransactionHasThatId() = runTest {
+        assertThat(repository.getById(999L)).isNull()
+    }
+
+    @Test
     fun getByAccount_filtersByAccount() = runTest {
         val otherAccount = RoomAccountRepository(db.accountDao())
             .upsert(Account(name = "Other", type = AccountType.CASH))

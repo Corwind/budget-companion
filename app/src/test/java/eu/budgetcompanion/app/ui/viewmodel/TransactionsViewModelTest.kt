@@ -45,6 +45,7 @@ private class FakeTransactionRepository : TransactionRepository {
 
     override suspend fun insertAll(transactions: List<Transaction>): List<Long> = emptyList()
     override suspend fun getByAccount(accountId: Long): List<Transaction> = allNonTransfer.filter { it.accountId == accountId }
+    override suspend fun getById(id: Long): Transaction? = allNonTransfer.firstOrNull { it.id == id }
     override fun observeByAccount(accountId: Long): Flow<List<Transaction>> =
         allNonTransferFlow.map { list -> list.filter { it.accountId == accountId } }
     override suspend fun existingDedupKeys(accountId: Long): Set<String> = emptySet()
@@ -414,6 +415,50 @@ class TransactionsViewModelTest {
 
         assertThat(viewModel.uiState.value.selectionMode).isFalse()
         assertThat(viewModel.uiState.value.selectedIds).isEmpty()
+    }
+
+    @Test
+    fun `resolveTransferAccountName returns null when the transaction is not a transfer`() = runTest {
+        val viewModel = buildViewModel()
+        advanceUntilIdle()
+
+        val name = viewModel.resolveTransferAccountName(tx(id = 1L, accountId = 1L))
+
+        assertThat(name).isNull()
+    }
+
+    @Test
+    fun `resolveTransferAccountName resolves the paired transaction's account name`() = runTest {
+        val savings = Account(id = 2L, name = "Savings", type = AccountType.SAVINGS)
+        val repository = FakeTransactionRepository().apply {
+            allNonTransfer = listOf(
+                tx(id = 1L, accountId = 1L).copy(isTransfer = true, transferPairId = 10L),
+                tx(id = 10L, accountId = 2L).copy(isTransfer = true, transferPairId = 1L),
+            )
+        }
+        val viewModel = buildViewModel(
+            transactionRepository = repository,
+            accountRepository = TxFakeAccountRepository(listOf(savings)),
+        )
+        advanceUntilIdle()
+
+        val name = viewModel.resolveTransferAccountName(
+            tx(id = 1L, accountId = 1L).copy(isTransfer = true, transferPairId = 10L),
+        )
+
+        assertThat(name).isEqualTo("Savings")
+    }
+
+    @Test
+    fun `resolveTransferAccountName returns null when the paired transaction cannot be found`() = runTest {
+        val viewModel = buildViewModel()
+        advanceUntilIdle()
+
+        val name = viewModel.resolveTransferAccountName(
+            tx(id = 1L, accountId = 1L).copy(isTransfer = true, transferPairId = 999L),
+        )
+
+        assertThat(name).isNull()
     }
 
     @Test
