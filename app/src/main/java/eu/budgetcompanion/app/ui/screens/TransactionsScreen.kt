@@ -31,59 +31,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import eu.budgetcompanion.app.ui.components.FilterButton
 import eu.budgetcompanion.app.ui.format.formatCents
 import eu.budgetcompanion.app.ui.viewmodel.TransactionWithCategory
 import eu.budgetcompanion.app.ui.viewmodel.TransactionsViewModel
 
-private const val ALL_ACCOUNTS_OPTION = "All accounts"
 private const val UNCATEGORIZED_OPTION = "Uncategorized"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
-    var accountMenuExpanded by remember { mutableStateOf(false) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.padding(16.dp)) {
-        val selectedAccountName = state.accounts.firstOrNull { it.id == state.accountId }?.name
-            ?: ALL_ACCOUNTS_OPTION
-
-        ExposedDropdownMenuBox(
-            expanded = accountMenuExpanded,
-            onExpandedChange = { accountMenuExpanded = it },
+        FilterButton(
+            filter = state.filter,
+            accounts = state.accounts,
+            onApply = { viewModel.updateFilter(it) },
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            OutlinedTextField(
-                value = selectedAccountName,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Account") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountMenuExpanded) },
-                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
-            )
-            ExposedDropdownMenu(
-                expanded = accountMenuExpanded,
-                onDismissRequest = { accountMenuExpanded = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text(ALL_ACCOUNTS_OPTION) },
-                    onClick = {
-                        viewModel.setAccount(null)
-                        accountMenuExpanded = false
-                    },
-                )
-                state.accounts.forEach { account ->
-                    DropdownMenuItem(
-                        text = { Text(account.name) },
-                        onClick = {
-                            viewModel.setAccount(account.id)
-                            accountMenuExpanded = false
-                        },
-                    )
-                }
-            }
-        }
+        )
 
         Row(
             modifier = Modifier
@@ -91,7 +58,7 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
                 .padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(onClick = { viewModel.categorizeNow() }, enabled = state.accountId != null) {
+            Button(onClick = { viewModel.categorizeNow() }, enabled = state.singleAccountId != null) {
                 Text("Categorize now")
             }
             Button(onClick = { viewModel.detectTransfersNow() }) {

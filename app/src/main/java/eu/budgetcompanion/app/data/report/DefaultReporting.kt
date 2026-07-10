@@ -1,5 +1,6 @@
 package eu.budgetcompanion.app.data.report
 
+import eu.budgetcompanion.app.domain.filter.matchesAccount
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
@@ -25,7 +26,7 @@ class DefaultReporting(
 
     private fun scopedTransactions(scope: ReportScope): Flow<List<Transaction>> =
         transactionRepository.observeAllNonTransfer().map { all ->
-            if (scope.accountId != null) all.filter { it.accountId == scope.accountId } else all
+            all.filter { scope.matchesAccount(it.accountId) && scope.timeframe.contains(it.date) }
         }
 
     private fun scopedWithCategories(scope: ReportScope): Flow<Pair<List<Transaction>, Map<Long, Category>>> =

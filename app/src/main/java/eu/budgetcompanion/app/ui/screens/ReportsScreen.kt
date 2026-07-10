@@ -24,6 +24,7 @@ import eu.budgetcompanion.app.domain.report.MonthlySummary
 import eu.budgetcompanion.app.domain.report.NeedsWantsBreakdown
 import eu.budgetcompanion.app.domain.report.PeriodSummary
 import eu.budgetcompanion.app.ui.chart.BarChart
+import eu.budgetcompanion.app.ui.components.FilterButton
 import eu.budgetcompanion.app.ui.format.formatCents
 import eu.budgetcompanion.app.ui.viewmodel.ReportsViewModel
 
@@ -38,6 +39,15 @@ fun ReportsScreen(viewModel: ReportsViewModel, modifier: Modifier = Modifier) {
     ) {
         item {
             Text(text = "Reports", style = MaterialTheme.typography.headlineSmall)
+        }
+
+        item {
+            FilterButton(
+                filter = state.filter,
+                accounts = state.accounts,
+                onApply = { viewModel.updateFilter(it) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
 
         item {

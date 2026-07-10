@@ -2,6 +2,9 @@ package eu.budgetcompanion.app.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import eu.budgetcompanion.app.di.SharedFilterStore
+import eu.budgetcompanion.app.domain.filter.SharedFilter
+import eu.budgetcompanion.app.domain.filter.matchesAccount
 import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.NeedsWants
@@ -14,6 +17,9 @@ import eu.budgetcompanion.app.domain.usecase.DetectTransfersUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 private const val UNCATEGORIZED_LABEL = "Uncategorized"
@@ -24,13 +30,16 @@ data class TransactionWithCategory(
 )
 
 data class TransactionsUiState(
-    val accountId: Long? = null,
+    val filter: SharedFilter = SharedFilter(),
     val accounts: List<Account> = emptyList(),
     val transactions: List<TransactionWithCategory> = emptyList(),
     val categories: List<Category> = emptyList(),
     val selectionMode: Boolean = false,
     val selectedIds: Set<Long> = emptySet(),
-)
+) {
+    /** Non-null only when the filter narrows to exactly one account — required by [TransactionsViewModel.categorizeNow]. */
+    val singleAccountId: Long? get() = filter.accountIds?.singleOrNull()
+}
 
 class TransactionsViewModel(
     private val transactionRepository: TransactionRepository,
@@ -38,42 +47,53 @@ class TransactionsViewModel(
     private val categorizeTransactions: CategorizeTransactionsUseCase,
     private val detectTransfers: DetectTransfersUseCase,
     private val accountRepository: AccountRepository,
+    private val sharedFilterStore: SharedFilterStore,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TransactionsUiState())
     val uiState: StateFlow<TransactionsUiState> = _uiState.asStateFlow()
 
+    private var lastFilter: SharedFilter? = null
+
     init {
-        refresh()
-        viewModelScope.launch {
-            accountRepository.observeAll().collect { accounts ->
-                _uiState.value = _uiState.value.copy(accounts = accounts)
+        combine(
+            sharedFilterStore.filter,
+            transactionRepository.observeAllNonTransfer(),
+            categoryRepository.observeAll(),
+            accountRepository.observeAll(),
+        ) { filter, transactions, categories, accounts ->
+            val categoryNames = categories.associate { it.id to it.name }
+            val scoped = transactions
+                .filter { filter.matchesAccount(it.accountId) && filter.timeframe.contains(it.date) }
+                .map { tx -> TransactionWithCategory(tx, tx.categoryId?.let { categoryNames[it] } ?: UNCATEGORIZED_LABEL) }
+            TransactionsUiState(filter = filter, accounts = accounts, transactions = scoped, categories = categories)
+        }.onEach { next ->
+            // A changed filter invalidates any in-progress selection (its ids may no longer be in view);
+            // tracked here (rather than via a second independent collector) to avoid two writers racing on _uiState.
+            val filterChanged = lastFilter != null && lastFilter != next.filter
+            lastFilter = next.filter
+            _uiState.value = if (filterChanged) {
+                next
+            } else {
+                next.copy(selectionMode = _uiState.value.selectionMode, selectedIds = _uiState.value.selectedIds)
             }
-        }
-        viewModelScope.launch {
-            categoryRepository.observeAll().collect { categories ->
-                _uiState.value = _uiState.value.copy(categories = categories)
-            }
-        }
+        }.launchIn(viewModelScope)
     }
 
-    fun setAccount(accountId: Long?) {
-        _uiState.value = _uiState.value.copy(accountId = accountId, selectionMode = false, selectedIds = emptySet())
-        refresh()
+    fun updateFilter(filter: SharedFilter) {
+        sharedFilterStore.update(filter)
     }
 
     fun categorizeNow() {
-        val accountId = _uiState.value.accountId ?: return
+        val accountId = _uiState.value.singleAccountId ?: return
         viewModelScope.launch {
             categorizeTransactions.categorizeUncategorized(accountId)
-            refresh()
         }
     }
 
     fun detectTransfersNow() {
         viewModelScope.launch {
             detectTransfers.detectAndAutoLink()
-            refresh()
         }
     }
 
@@ -97,7 +117,6 @@ class TransactionsViewModel(
         viewModelScope.launch {
             transactionRepository.bulkSetCategory(ids, categoryId)
             clearSelection()
-            refresh()
         }
     }
 
@@ -107,26 +126,6 @@ class TransactionsViewModel(
         viewModelScope.launch {
             ids.forEach { transactionRepository.setNeedsWantsTag(it, tag) }
             clearSelection()
-            refresh()
-        }
-    }
-
-    private fun refresh() {
-        val accountId = _uiState.value.accountId
-        viewModelScope.launch {
-            val transactions = if (accountId != null) {
-                transactionRepository.getByAccount(accountId)
-            } else {
-                transactionRepository.getAllNonTransfer()
-            }
-            val categoryNames = categoryRepository.getAll().associate { it.id to it.name }
-            val withCategories = transactions.map { transaction ->
-                TransactionWithCategory(
-                    transaction = transaction,
-                    categoryName = transaction.categoryId?.let { categoryNames[it] } ?: UNCATEGORIZED_LABEL,
-                )
-            }
-            _uiState.value = _uiState.value.copy(transactions = withCategories)
         }
     }
 }

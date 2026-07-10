@@ -25,6 +25,7 @@ class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.
                     container.categorizeTransactionsUseCase,
                     container.detectTransfersUseCase,
                     container.accountRepository,
+                    container.sharedFilterStore,
                 )
 
             ImportViewModel::class.java ->
@@ -36,7 +37,7 @@ class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.
                 )
 
             ReportsViewModel::class.java ->
-                ReportsViewModel(container.reporting)
+                ReportsViewModel(container.reporting, container.sharedFilterStore, container.accountRepository)
 
             BackupViewModel::class.java ->
                 BackupViewModel(container.exportBackupUseCase)

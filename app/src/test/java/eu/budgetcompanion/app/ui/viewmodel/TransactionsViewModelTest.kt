@@ -1,6 +1,8 @@
 package eu.budgetcompanion.app.ui.viewmodel
 
 import com.google.common.truth.Truth.assertThat
+import eu.budgetcompanion.app.di.SharedFilterStore
+import eu.budgetcompanion.app.domain.filter.SharedFilter
 import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.Category
@@ -16,6 +18,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -32,32 +35,34 @@ private fun tx(id: Long, accountId: Long, categoryId: Long? = null) = Transactio
 )
 
 private class FakeTransactionRepository : TransactionRepository {
-    var byAccount: Map<Long, List<Transaction>> = emptyMap()
-    var allNonTransfer: List<Transaction> = emptyList()
+    private val allNonTransferFlow = MutableStateFlow<List<Transaction>>(emptyList())
+    var allNonTransfer: List<Transaction>
+        get() = allNonTransferFlow.value
+        set(value) { allNonTransferFlow.value = value }
     val updates = mutableListOf<Triple<Long, Long?, String?>>()
     val bulkCategorizeCalls = mutableListOf<Pair<List<Long>, Long?>>()
     val needsWantsTagCalls = mutableListOf<Pair<Long, NeedsWants?>>()
 
     override suspend fun insertAll(transactions: List<Transaction>): List<Long> = emptyList()
-    override suspend fun getByAccount(accountId: Long): List<Transaction> = byAccount[accountId] ?: emptyList()
-    override fun observeByAccount(accountId: Long): Flow<List<Transaction>> = flowOf(getByAccountBlocking(accountId))
-    private fun getByAccountBlocking(accountId: Long) = byAccount[accountId] ?: emptyList()
+    override suspend fun getByAccount(accountId: Long): List<Transaction> = allNonTransfer.filter { it.accountId == accountId }
+    override fun observeByAccount(accountId: Long): Flow<List<Transaction>> =
+        allNonTransferFlow.map { list -> list.filter { it.accountId == accountId } }
     override suspend fun existingDedupKeys(accountId: Long): Set<String> = emptySet()
     override suspend fun getUncategorized(accountId: Long): List<Transaction> = emptyList()
     override suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?) {
         updates.add(Triple(id, categoryId, normalizedMerchant))
     }
     override suspend fun getAllNonTransfer(): List<Transaction> = allNonTransfer
-    override fun observeAllNonTransfer(): Flow<List<Transaction>> = flowOf(allNonTransfer)
+    override fun observeAllNonTransfer(): Flow<List<Transaction>> = allNonTransferFlow
     override suspend fun linkTransfer(idA: Long, idB: Long) {}
     override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {
         bulkCategorizeCalls.add(ids to categoryId)
         val idSet = ids.toSet()
         allNonTransfer = allNonTransfer.map { if (it.id in idSet) it.copy(categoryId = categoryId) else it }
-        byAccount = byAccount.mapValues { (_, txs) -> txs.map { if (it.id in idSet) it.copy(categoryId = categoryId) else it } }
     }
     override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {
         needsWantsTagCalls.add(id to tag)
+        allNonTransfer = allNonTransfer.map { if (it.id == id) it.copy(needsWantsTag = tag) else it }
     }
     override suspend fun clearCategory(categoryId: Long) {}
 }
@@ -117,20 +122,21 @@ class TransactionsViewModelTest {
         categorize: FakeCategorizeTransactionsUseCase = FakeCategorizeTransactionsUseCase(),
         detectTransfers: FakeDetectTransfersUseCase = FakeDetectTransfersUseCase(),
         accountRepository: TxFakeAccountRepository = TxFakeAccountRepository(),
-    ) = TransactionsViewModel(transactionRepository, categoryRepository, categorize, detectTransfers, accountRepository)
+        sharedFilterStore: SharedFilterStore = SharedFilterStore(),
+    ) = TransactionsViewModel(transactionRepository, categoryRepository, categorize, detectTransfers, accountRepository, sharedFilterStore)
 
     @Test
-    fun `initial state is global scope with no transactions`() = runTest {
+    fun `initial state is the default all-accounts all-time filter with no transactions`() = runTest {
         val repository = FakeTransactionRepository()
         val viewModel = buildViewModel(transactionRepository = repository)
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.accountId).isNull()
+        assertThat(viewModel.uiState.value.filter).isEqualTo(SharedFilter())
         assertThat(viewModel.uiState.value.transactions).isEmpty()
     }
 
     @Test
-    fun `global scope loads all non-transfer transactions with category names`() = runTest {
+    fun `default filter loads all non-transfer transactions with category names`() = runTest {
         val repository = FakeTransactionRepository().apply {
             allNonTransfer = listOf(tx(id = 1L, accountId = 1L, categoryId = 1L), tx(id = 2L, accountId = 2L))
         }
@@ -142,23 +148,23 @@ class TransactionsViewModelTest {
     }
 
     @Test
-    fun `setAccount switches to per-account transactions`() = runTest {
+    fun `updateFilter to a single account narrows the transaction list`() = runTest {
         val repository = FakeTransactionRepository().apply {
-            byAccount = mapOf(5L to listOf(tx(id = 3L, accountId = 5L, categoryId = 1L)))
+            allNonTransfer = listOf(tx(id = 3L, accountId = 5L, categoryId = 1L), tx(id = 4L, accountId = 6L))
         }
         val viewModel = buildViewModel(transactionRepository = repository)
         advanceUntilIdle()
 
-        viewModel.setAccount(5L)
+        viewModel.updateFilter(SharedFilter(accountIds = setOf(5L)))
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.accountId).isEqualTo(5L)
+        assertThat(viewModel.uiState.value.filter.accountIds).containsExactly(5L)
         assertThat(viewModel.uiState.value.transactions).hasSize(1)
         assertThat(viewModel.uiState.value.transactions[0].categoryName).isEqualTo("Groceries")
     }
 
     @Test
-    fun `categorizeNow does nothing when no account selected`() = runTest {
+    fun `categorizeNow does nothing when the filter does not narrow to a single account`() = runTest {
         val categorize = FakeCategorizeTransactionsUseCase()
         val viewModel = buildViewModel(categorize = categorize)
         advanceUntilIdle()
@@ -170,42 +176,56 @@ class TransactionsViewModelTest {
     }
 
     @Test
-    fun `categorizeNow calls use case for selected account and refreshes`() = runTest {
-        val repository = FakeTransactionRepository()
+    fun `categorizeNow calls use case for the single filtered account`() = runTest {
+        val repository = FakeTransactionRepository().apply {
+            allNonTransfer = listOf(tx(id = 9L, accountId = 7L, categoryId = 1L))
+        }
         val categorize = FakeCategorizeTransactionsUseCase()
         val viewModel = buildViewModel(transactionRepository = repository, categorize = categorize)
         advanceUntilIdle()
-        viewModel.setAccount(7L)
+        viewModel.updateFilter(SharedFilter(accountIds = setOf(7L)))
         advanceUntilIdle()
 
-        repository.byAccount = mapOf(7L to listOf(tx(id = 9L, accountId = 7L, categoryId = 1L)))
         viewModel.categorizeNow()
         advanceUntilIdle()
 
         assertThat(categorize.calls).containsExactly(7L)
-        assertThat(viewModel.uiState.value.transactions).hasSize(1)
     }
 
     @Test
-    fun `uiState exposes accounts for name-based filtering`() = runTest {
+    fun `categorizeNow does nothing when multiple accounts are selected`() = runTest {
+        val categorize = FakeCategorizeTransactionsUseCase()
+        val viewModel = buildViewModel(categorize = categorize)
+        advanceUntilIdle()
+        viewModel.updateFilter(SharedFilter(accountIds = setOf(1L, 2L)))
+        advanceUntilIdle()
+
+        viewModel.categorizeNow()
+        advanceUntilIdle()
+
+        assertThat(categorize.calls).isEmpty()
+    }
+
+    @Test
+    fun `uiState exposes accounts for the filter dialog`() = runTest {
         val account = Account(id = 5L, name = "Checking", type = AccountType.CHECKING)
         val repository = FakeTransactionRepository().apply {
-            byAccount = mapOf(5L to listOf(tx(id = 1L, accountId = 5L, categoryId = 1L)))
+            allNonTransfer = listOf(tx(id = 1L, accountId = 5L, categoryId = 1L))
         }
         val viewModel = buildViewModel(transactionRepository = repository, accountRepository = TxFakeAccountRepository(listOf(account)))
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.accounts).containsExactly(account)
 
-        viewModel.setAccount(account.id)
+        viewModel.updateFilter(SharedFilter(accountIds = setOf(account.id)))
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.accountId).isEqualTo(5L)
+        assertThat(viewModel.uiState.value.filter.accountIds).containsExactly(5L)
         assertThat(viewModel.uiState.value.transactions).hasSize(1)
     }
 
     @Test
-    fun `detectTransfersNow calls use case and refreshes`() = runTest {
+    fun `detectTransfersNow calls use case`() = runTest {
         val detectTransfers = FakeDetectTransfersUseCase()
         val viewModel = buildViewModel(detectTransfers = detectTransfers)
         advanceUntilIdle()
@@ -214,6 +234,21 @@ class TransactionsViewModelTest {
         advanceUntilIdle()
 
         assertThat(detectTransfers.calls).isEqualTo(1)
+    }
+
+    @Test
+    fun `transaction list updates reactively after a bulk category change, with no manual refresh`() = runTest {
+        val repository = FakeTransactionRepository().apply {
+            allNonTransfer = listOf(tx(id = 1L, accountId = 1L))
+        }
+        val viewModel = buildViewModel(transactionRepository = repository)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.transactions.single().categoryName).isEqualTo("Uncategorized")
+
+        repository.bulkSetCategory(listOf(1L), 1L)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.transactions.single().categoryName).isEqualTo("Groceries")
     }
 
     @Test
@@ -323,16 +358,28 @@ class TransactionsViewModelTest {
     }
 
     @Test
-    fun `setAccount clears any in-progress selection`() = runTest {
+    fun `changing the shared filter clears any in-progress selection`() = runTest {
         val viewModel = buildViewModel()
         advanceUntilIdle()
         viewModel.enterSelectionMode(1L)
 
-        viewModel.setAccount(9L)
+        viewModel.updateFilter(SharedFilter(accountIds = setOf(9L)))
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.selectionMode).isFalse()
         assertThat(viewModel.uiState.value.selectedIds).isEmpty()
+    }
+
+    @Test
+    fun `a filter set externally on the shared store is reflected without any direct VM call`() = runTest {
+        val store = SharedFilterStore()
+        val viewModel = buildViewModel(sharedFilterStore = store)
+        advanceUntilIdle()
+
+        store.update(SharedFilter(accountIds = setOf(3L)))
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.filter.accountIds).containsExactly(3L)
     }
 
     @Test

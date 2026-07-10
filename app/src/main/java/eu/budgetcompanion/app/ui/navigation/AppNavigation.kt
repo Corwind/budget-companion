@@ -27,12 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
+import eu.budgetcompanion.app.di.SharedFilterStore
+import eu.budgetcompanion.app.domain.filter.SharedFilter
 import eu.budgetcompanion.app.security.ProfileSession
 import eu.budgetcompanion.app.security.SecurityContainer
 import eu.budgetcompanion.app.ui.screens.AccountsScreen
@@ -68,12 +68,12 @@ fun BudgetApp(
     viewModelFactory: ViewModelProvider.Factory,
     securityContainer: SecurityContainer,
     session: ProfileSession,
+    sharedFilterStore: SharedFilterStore,
     onSwitchProfile: () -> Unit,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
-    val currentBaseRoute = currentRoute?.substringBefore('?')
+    val currentBaseRoute = backStackEntry?.destination?.route
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -99,8 +99,8 @@ fun BudgetApp(
     }
 
     fun navigateToTransactionsForAccount(accountId: Long) {
-        navController.navigate("transactions?accountId=$accountId")
-        scope.launch { drawerState.close() }
+        sharedFilterStore.update(SharedFilter(accountIds = setOf(accountId)))
+        navigateTo(Destination.TRANSACTIONS.route)
     }
 
     ModalNavigationDrawer(
@@ -164,16 +164,8 @@ fun BudgetApp(
                         onAccountClick = { accountId -> navigateToTransactionsForAccount(accountId) },
                     )
                 }
-                composable(
-                    route = "transactions?accountId={accountId}",
-                    arguments = listOf(navArgument("accountId") { type = NavType.LongType; defaultValue = -1L }),
-                ) { backStackEntry ->
-                    val transactionsViewModel = viewModel<TransactionsViewModel>(factory = viewModelFactory)
-                    val accountId = backStackEntry.arguments?.getLong("accountId")?.takeIf { it >= 0 }
-                    LaunchedEffect(accountId) {
-                        if (accountId != null) transactionsViewModel.setAccount(accountId)
-                    }
-                    TransactionsScreen(viewModel = transactionsViewModel)
+                composable(Destination.TRANSACTIONS.route) {
+                    TransactionsScreen(viewModel = viewModel<TransactionsViewModel>(factory = viewModelFactory))
                 }
                 composable(Destination.IMPORT.route) {
                     ImportScreen(viewModel = viewModel<ImportViewModel>(factory = viewModelFactory))

@@ -42,6 +42,7 @@ fun AppRoot(app: BudgetApplication) {
             viewModelFactory = ViewModelFactory(currentSession.container),
             securityContainer = app.securityContainer,
             session = currentSession,
+            sharedFilterStore = currentSession.container.sharedFilterStore,
             onSwitchProfile = { session = null },
         )
     }

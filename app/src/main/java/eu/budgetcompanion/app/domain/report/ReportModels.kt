@@ -1,7 +1,9 @@
 package eu.budgetcompanion.app.domain.report
 
-/** Scope of a report: a single account, or all accounts when [accountId] is null (global). */
-data class ReportScope(val accountId: Long? = null)
+import eu.budgetcompanion.app.domain.filter.SharedFilter
+
+/** Reports speak the same account+timeframe scope as the shared filter (Transactions/Reports). */
+typealias ReportScope = SharedFilter
 
 /**
  * Aggregated totals for a period, in signed-free minor units (cents, always non-negative magnitudes).

@@ -59,6 +59,9 @@ import eu.budgetcompanion.app.domain.usecase.SeedDefaultsUseCase
  */
 class AppContainer(private val database: AppDatabase) {
 
+    /** Session-scoped, in-memory — resets to defaults on re-lock, unlike everything else here. */
+    val sharedFilterStore: SharedFilterStore = SharedFilterStore()
+
     val accountRepository: AccountRepository by lazy { RoomAccountRepository(database.accountDao()) }
     val transactionRepository: TransactionRepository by lazy { RoomTransactionRepository(database.transactionDao()) }
     val categoryRepository: CategoryRepository by lazy { RoomCategoryRepository(database.categoryDao()) }

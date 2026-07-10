@@ -215,7 +215,7 @@ class DefaultReportingTest {
         )
         val r = reporting(txs)
 
-        val account1Summary = r.periodSummary(ReportScope(accountId = 1)).first()
+        val account1Summary = r.periodSummary(ReportScope(accountIds = setOf(1))).first()
         assertThat(account1Summary.spendingCents).isEqualTo(10_00L)
 
         val globalSummary = r.periodSummary(ReportScope()).first()
