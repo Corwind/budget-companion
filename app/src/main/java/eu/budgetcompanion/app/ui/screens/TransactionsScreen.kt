@@ -182,7 +182,7 @@ private fun TransactionRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = item.categoryName, style = MaterialTheme.typography.bodySmall)
+                    Text(text = "${item.categoryName} · ${transaction.date}", style = MaterialTheme.typography.bodySmall)
                     if (transaction.isTransfer) {
                         Text(
                             text = "Transfer",
