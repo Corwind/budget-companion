@@ -4,31 +4,68 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberBottom
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberStart
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberColumnCartesianLayer
+import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
+import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
+import com.patrykandpatrick.vico.compose.common.fill
 import com.patrykandpatrick.vico.core.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.core.cartesian.axis.VerticalAxis
-import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModelProducer
+import com.patrykandpatrick.vico.core.cartesian.data.CartesianValueFormatter
+import com.patrykandpatrick.vico.core.cartesian.data.ColumnCartesianLayerModel
 import com.patrykandpatrick.vico.core.cartesian.data.columnSeries
+import com.patrykandpatrick.vico.core.cartesian.layer.ColumnCartesianLayer
+import com.patrykandpatrick.vico.core.common.component.LineComponent
+import com.patrykandpatrick.vico.core.common.data.ExtraStore
 
-/** A simple column chart over [values]; empty input renders nothing. */
+/** One bar in a [BarChart]: its x-axis label, value, and fill color. */
+data class BarEntry(val label: String, val value: Float, val color: Color)
+
+/**
+ * A column chart where each bar in [entries] is colored with its own [BarEntry.color] and labeled
+ * with [BarEntry.label] on the bottom axis. Empty input renders nothing.
+ */
 @Composable
-fun BarChart(values: List<Float>, modifier: Modifier = Modifier) {
-    if (values.isEmpty()) return
+fun BarChart(entries: List<BarEntry>, modifier: Modifier = Modifier) {
+    if (entries.isEmpty()) return
     val modelProducer = remember { CartesianChartModelProducer() }
-    LaunchedEffect(values) {
+    LaunchedEffect(entries) {
         modelProducer.runTransaction {
-            columnSeries { series(values) }
+            columnSeries { series(entries.map { it.value }) }
         }
     }
+
+    val columnComponents = entries.map { entry ->
+        rememberLineComponent(fill = fill(entry.color), thickness = 16.dp)
+    }
+    val columnProvider = remember(columnComponents) {
+        object : ColumnCartesianLayer.ColumnProvider {
+            override fun getColumn(
+                entry: ColumnCartesianLayerModel.Entry,
+                seriesIndex: Int,
+                extraStore: ExtraStore,
+            ): LineComponent = columnComponents.getOrElse(entry.x.toInt()) { columnComponents.last() }
+
+            override fun getWidestSeriesColumn(seriesIndex: Int, extraStore: ExtraStore): LineComponent =
+                columnComponents.first()
+        }
+    }
+
+    val labels = entries.map { it.label }
+    val bottomValueFormatter = remember(labels) {
+        CartesianValueFormatter { _, value, _ -> labels.getOrNull(value.toInt()).orEmpty() }
+    }
+
     CartesianChartHost(
         chart = rememberCartesianChart(
-            rememberColumnCartesianLayer(),
+            rememberColumnCartesianLayer(columnProvider = columnProvider),
             startAxis = VerticalAxis.rememberStart(),
-            bottomAxis = HorizontalAxis.rememberBottom(),
+            bottomAxis = HorizontalAxis.rememberBottom(valueFormatter = bottomValueFormatter),
         ),
         modelProducer = modelProducer,
         modifier = modifier,
