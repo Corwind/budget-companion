@@ -1,23 +1,26 @@
 package eu.budgetcompanion.app.domain.report
 
+import kotlinx.coroutines.flow.Flow
+
 /**
- * Aggregation queries behind the views. Implementations operate over non-transfer transactions
- * (transfers never count as spending or income) and classify each by its category type, falling
- * back to the amount sign when uncategorized. All amounts are returned as non-negative magnitudes.
+ * Reactive aggregation queries behind the views. Implementations operate over non-transfer
+ * transactions (transfers never count as spending or income), classifying income vs. spending by
+ * amount sign. All amounts are returned as non-negative magnitudes. Every stream re-emits whenever
+ * the underlying transactions or categories change, so reports stay live as the user (re)categorizes.
  */
 interface Reporting {
     /** All-time totals for the scope. */
-    suspend fun periodSummary(scope: ReportScope): PeriodSummary
+    fun periodSummary(scope: ReportScope): Flow<PeriodSummary>
 
     /** Totals grouped by calendar month, most recent first. */
-    suspend fun monthlySummaries(scope: ReportScope): List<MonthlySummary>
+    fun monthlySummaries(scope: ReportScope): Flow<List<MonthlySummary>>
 
     /** Totals grouped by calendar year, most recent first. */
-    suspend fun annualSummaries(scope: ReportScope): List<AnnualSummary>
+    fun annualSummaries(scope: ReportScope): Flow<List<AnnualSummary>>
 
     /** Spending per category, largest first. */
-    suspend fun categoryBreakdown(scope: ReportScope): List<CategorySpending>
+    fun categoryBreakdown(scope: ReportScope): Flow<List<CategorySpending>>
 
-    /** The necessary vs. unnecessary spending split. */
-    suspend fun necessaryBreakdown(scope: ReportScope): NecessaryBreakdown
+    /** The needs vs. wants spending split. */
+    fun needsWantsBreakdown(scope: ReportScope): Flow<NeedsWantsBreakdown>
 }

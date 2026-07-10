@@ -36,6 +36,7 @@ fun SettingsScreen(
     securityContainer: SecurityContainer,
     session: ProfileSession,
     modifier: Modifier = Modifier,
+    onManageCategories: () -> Unit = {},
 ) {
     val activity = LocalContext.current as FragmentActivity
     val scope = rememberCoroutineScope()
@@ -72,6 +73,12 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("Profile settings", style = MaterialTheme.typography.headlineSmall)
+
+        Button(onClick = onManageCategories, modifier = Modifier.fillMaxWidth()) {
+            Text("Manage categories")
+        }
+
+        HorizontalDivider()
 
         Text("Rename profile", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(

@@ -1,7 +1,6 @@
 package eu.budgetcompanion.app.data.seed
 
 import eu.budgetcompanion.app.domain.model.Category
-import eu.budgetcompanion.app.domain.model.CategoryType
 
 /**
  * Starter EUR category set inserted by [eu.budgetcompanion.app.domain.usecase.SeedDefaultsUseCase]
@@ -9,17 +8,17 @@ import eu.budgetcompanion.app.domain.model.CategoryType
  */
 object SeedCategories {
     val categories: List<Category> = listOf(
-        Category(name = "Rent/Mortgage", type = CategoryType.NECESSARY),
-        Category(name = "Groceries", type = CategoryType.NECESSARY),
-        Category(name = "Utilities", type = CategoryType.NECESSARY),
-        Category(name = "Transport", type = CategoryType.NECESSARY),
-        Category(name = "Health/Pharmacy", type = CategoryType.NECESSARY),
-        Category(name = "Insurance", type = CategoryType.NECESSARY),
-        Category(name = "Telecom", type = CategoryType.NECESSARY),
-        Category(name = "Subscriptions", type = CategoryType.UNNECESSARY),
-        Category(name = "Dining", type = CategoryType.UNNECESSARY),
-        Category(name = "Leisure", type = CategoryType.UNNECESSARY),
-        Category(name = "Savings", type = CategoryType.SAVINGS),
-        Category(name = "Income/Salary", type = CategoryType.INCOME),
+        Category(name = "Rent/Mortgage", color = "#E57373"),
+        Category(name = "Groceries", color = "#81C784"),
+        Category(name = "Utilities", color = "#64B5F6"),
+        Category(name = "Transport", color = "#FFB74D"),
+        Category(name = "Health/Pharmacy", color = "#BA68C8"),
+        Category(name = "Insurance", color = "#4DB6AC"),
+        Category(name = "Telecom", color = "#7986CB"),
+        Category(name = "Subscriptions", color = "#F06292"),
+        Category(name = "Dining", color = "#FF8A65"),
+        Category(name = "Leisure", color = "#A1887F"),
+        Category(name = "Savings", color = "#4DD0E1"),
+        Category(name = "Income/Salary", color = "#9CCC65"),
     )
 }

@@ -10,7 +10,6 @@ import eu.budgetcompanion.app.domain.model.AmountMode
 import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.CategoryRule
-import eu.budgetcompanion.app.domain.model.CategoryType
 import eu.budgetcompanion.app.domain.model.MatcherType
 import eu.budgetcompanion.app.domain.model.Transaction
 import java.time.LocalDate
@@ -101,7 +100,7 @@ class DefaultExportBackupUseCaseTest {
         )
         transactionRepository.insertAll(listOf(outgoing, incoming))
 
-        categoryRepository.upsert(Category(id = 5, name = "Groceries", type = CategoryType.NECESSARY))
+        categoryRepository.upsert(Category(id = 5, name = "Groceries", color = "#111111"))
 
         val enabledRule = CategoryRule(id = 10, matcherType = MatcherType.KEYWORD, pattern = "food", categoryId = 5, priority = 1, enabled = true)
         val disabledRule = CategoryRule(id = 11, matcherType = MatcherType.MERCHANT, pattern = "old", categoryId = 5, priority = 0, enabled = false)

@@ -39,7 +39,18 @@ private class ImportFakeBankProfileRepository(private val profiles: List<BankPro
 
 private class ImportFakeAccountRepository(initial: List<Account> = emptyList()) : AccountRepository {
     private val accounts = MutableStateFlow(initial)
-    override suspend fun upsert(account: Account): Long = account.id
+    private var nextId = (initial.maxOfOrNull { it.id } ?: 0L) + 1
+
+    override suspend fun upsert(account: Account): Long {
+        if (account.id != 0L && accounts.value.any { it.id == account.id }) {
+            accounts.value = accounts.value.map { if (it.id == account.id) account else it }
+            return account.id
+        }
+        val id = nextId++
+        accounts.value = accounts.value + account.copy(id = id)
+        return id
+    }
+
     override suspend fun getById(id: Long): Account? = accounts.value.firstOrNull { it.id == id }
     override suspend fun getAll(): List<Account> = accounts.value
     override fun observeAll(): Flow<List<Account>> = accounts
@@ -149,6 +160,63 @@ class ImportViewModelTest {
         viewModel.analyze("mystery.csv", byteArrayOf(1))
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.detected?.isRecognized).isFalse()
+    }
+
+    @Test
+    fun `analyze with zero accounts does not block and yields no candidates`() = runTest {
+        val (viewModel, _) = vm(
+            accounts = emptyList(),
+            detector = FakeDetector(StatementFormat.Csv(profile(), accountNumber = "ACC-9")),
+        )
+        advanceUntilIdle()
+
+        viewModel.analyze("file.csv", byteArrayOf(1))
+        advanceUntilIdle()
+
+        val detected = viewModel.uiState.value.detected!!
+        assertThat(detected.candidateAccounts).isEmpty()
+        assertThat(detected.resolvedAccountId).isNull()
+    }
+
+    @Test
+    fun `createAccountInline creates the account and reports its id`() = runTest {
+        val (viewModel, _) = vm(accounts = emptyList())
+        advanceUntilIdle()
+
+        var createdId: Long? = null
+        viewModel.createAccountInline(
+            name = "New checking",
+            type = AccountType.CHECKING,
+            bankProfileId = 1L,
+            accountNumber = null,
+        ) { id -> createdId = id }
+        advanceUntilIdle()
+
+        assertThat(createdId).isNotNull()
+        assertThat(viewModel.uiState.value.accounts.map { it.name }).containsExactly("New checking")
+    }
+
+    @Test
+    fun `createAccountInline then confirmImport succeeds with the new account`() = runTest {
+        val (viewModel, useCase) = vm(
+            accounts = emptyList(),
+            detector = FakeDetector(StatementFormat.Csv(profile(), accountNumber = null)),
+        )
+        advanceUntilIdle()
+        viewModel.analyze("file.csv", byteArrayOf(1))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.detected?.resolvedAccountId).isNull()
+
+        var createdId: Long? = null
+        viewModel.createAccountInline("New checking", AccountType.CHECKING, 1L, null) { id -> createdId = id }
+        advanceUntilIdle()
+        val newId = createdId!!
+
+        viewModel.confirmImport(newId)
+        advanceUntilIdle()
+
+        assertThat(useCase.lastRequest?.accountId).isEqualTo(newId)
+        assertThat(viewModel.uiState.value.lastOutcome).isEqualTo(ImportOutcome.Success(success))
     }
 
     @Test

@@ -5,7 +5,9 @@ import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.CategoryRule
 import eu.budgetcompanion.app.domain.model.ImportBatch
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
+import eu.budgetcompanion.app.domain.model.WidgetConfig
 import kotlinx.coroutines.flow.Flow
 
 interface AccountRepository {
@@ -23,12 +25,22 @@ interface TransactionRepository {
     suspend fun existingDedupKeys(accountId: Long): Set<String>
     /** Transactions in an account that have no category yet, for on-demand categorization. */
     suspend fun getUncategorized(accountId: Long): List<Transaction>
+    /** Every already-categorized transaction, across all accounts — training data for the classifier. */
+    suspend fun getAllCategorized(): List<Transaction>
     /** Sets a transaction's category and (optionally backfills) its normalized merchant. */
     suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?)
     /** All transactions across all accounts not yet marked as transfers, for transfer detection. */
     suspend fun getAllNonTransfer(): List<Transaction>
+    /** Reactive stream of [getAllNonTransfer], for reports that must reflect category/tag edits live. */
+    fun observeAllNonTransfer(): Flow<List<Transaction>>
     /** Marks two transactions as a linked transfer pair (isTransfer=true, transferPairId cross-set). */
     suspend fun linkTransfer(idA: Long, idB: Long)
+    /** Assigns [categoryId] (or clears it, when null) to every transaction in [ids]. */
+    suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?)
+    /** Sets (or clears, when null) a transaction's independent needs/wants tag. */
+    suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?)
+    /** Reassigns every transaction on [categoryId] to Uncategorized — used before deleting a category. */
+    suspend fun clearCategory(categoryId: Long)
 }
 
 interface ImportBatchRepository {
@@ -50,6 +62,14 @@ interface CategoryRepository {
     fun observeAll(): Flow<List<Category>>
     suspend fun delete(id: Long)
     suspend fun count(): Int
+}
+
+interface WidgetConfigRepository {
+    suspend fun upsert(widget: WidgetConfig): Long
+    fun observeAll(): Flow<List<WidgetConfig>>
+    suspend fun count(): Int
+    suspend fun delete(id: Long)
+    suspend fun updatePosition(id: Long, position: Int)
 }
 
 interface CategoryRuleRepository {

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
@@ -28,8 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import eu.budgetcompanion.app.domain.model.AccountType
+import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.ui.viewmodel.ImportOutcome
 import eu.budgetcompanion.app.ui.viewmodel.ImportViewModel
+
+private const val CREATE_ACCOUNT_OPTION = "+ Create new account"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,13 +52,11 @@ fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+    var showCreateAccountDialog by remember { mutableStateOf(false) }
+    var pendingAccountSelection by remember { mutableStateOf<((Long) -> Unit)?>(null) }
+
     Column(modifier = modifier.fillMaxWidth().padding(16.dp)) {
         Text(text = "Import", style = MaterialTheme.typography.headlineSmall)
-
-        if (state.accounts.isEmpty()) {
-            Text(text = "Create an account first", modifier = Modifier.padding(top = 16.dp))
-            return@Column
-        }
 
         val detected = state.detected
         if (detected == null) {
@@ -126,6 +129,14 @@ fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
                                         },
                                     )
                                 }
+                                DropdownMenuItem(
+                                    text = { Text(CREATE_ACCOUNT_OPTION) },
+                                    onClick = {
+                                        accountMenuExpanded = false
+                                        pendingAccountSelection = { id -> selectedAccountId = id }
+                                        showCreateAccountDialog = true
+                                    },
+                                )
                             }
                         }
 
@@ -209,6 +220,14 @@ fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
                                         },
                                     )
                                 }
+                                DropdownMenuItem(
+                                    text = { Text(CREATE_ACCOUNT_OPTION) },
+                                    onClick = {
+                                        accountMenuExpanded = false
+                                        pendingAccountSelection = { id -> selectedAccountId = id }
+                                        showCreateAccountDialog = true
+                                    },
+                                )
                             }
                         }
 
@@ -267,4 +286,103 @@ fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
             }
         }
     }
+
+    if (showCreateAccountDialog) {
+        CreateAccountDialog(
+            defaultBankProfileId = state.detected?.profile?.id,
+            bankProfiles = state.bankProfiles,
+            onDismiss = { showCreateAccountDialog = false },
+            onCreate = { name, type, bankProfileId, accountNumber ->
+                viewModel.createAccountInline(name, type, bankProfileId, accountNumber) { id ->
+                    pendingAccountSelection?.invoke(id)
+                    pendingAccountSelection = null
+                }
+                showCreateAccountDialog = false
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreateAccountDialog(
+    defaultBankProfileId: Long?,
+    bankProfiles: List<BankProfile>,
+    onDismiss: () -> Unit,
+    onCreate: (String, AccountType, Long?, String?) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var accountNumber by remember { mutableStateOf("") }
+    var selectedBankId by remember { mutableStateOf(defaultBankProfileId) }
+    var bankMenuExpanded by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Create account") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Account name") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (bankProfiles.isNotEmpty()) {
+                    val selectedBankName = bankProfiles.firstOrNull { it.id == selectedBankId }?.bankName
+                        ?: "Select bank"
+                    ExposedDropdownMenuBox(
+                        expanded = bankMenuExpanded,
+                        onExpandedChange = { bankMenuExpanded = it },
+                        modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+                    ) {
+                        OutlinedTextField(
+                            value = selectedBankName,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Bank") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = bankMenuExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                        )
+                        ExposedDropdownMenu(
+                            expanded = bankMenuExpanded,
+                            onDismissRequest = { bankMenuExpanded = false },
+                        ) {
+                            bankProfiles.forEach { bank ->
+                                DropdownMenuItem(
+                                    text = { Text(bank.bankName) },
+                                    onClick = {
+                                        selectedBankId = bank.id
+                                        bankMenuExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = accountNumber,
+                    onValueChange = { accountNumber = it },
+                    label = { Text("Account number (optional)") },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onCreate(name, AccountType.CHECKING, selectedBankId, accountNumber.takeIf { it.isNotBlank() })
+                },
+                enabled = name.isNotBlank(),
+            ) {
+                Text("Create")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }

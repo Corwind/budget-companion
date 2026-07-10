@@ -21,8 +21,8 @@ class DefaultBackupCodecTest {
             BackupAccount(id = 2, name = "Savings", type = "SAVINGS", currency = "USD"),
         ),
         categories = listOf(
-            BackupCategory(id = 1, name = "Groceries", type = "NECESSARY", parentId = null),
-            BackupCategory(id = 2, name = "Snacks", type = "UNNECESSARY", parentId = 1),
+            BackupCategory(id = 1, name = "Groceries", color = "#111111", parentId = null),
+            BackupCategory(id = 2, name = "Snacks", color = "#222222", parentId = 1),
         ),
         categoryRules = listOf(
             BackupCategoryRule(id = 1, matcherType = "KEYWORD", pattern = "carrefour", categoryId = 1, priority = 10, enabled = true),

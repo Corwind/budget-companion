@@ -50,4 +50,14 @@ class AccountsViewModel(
             )
         }
     }
+
+    /** Updates an existing account's name/number, preserving its type/currency/bankProfileId. No-op if [id] is unknown. */
+    fun editAccount(id: Long, name: String, accountNumber: String?) {
+        val existing = _uiState.value.accounts.firstOrNull { it.id == id } ?: return
+        viewModelScope.launch {
+            accountRepository.upsert(
+                existing.copy(name = name, accountNumber = accountNumber?.takeIf { it.isNotBlank() }),
+            )
+        }
+    }
 }

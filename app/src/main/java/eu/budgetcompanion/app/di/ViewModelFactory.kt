@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import eu.budgetcompanion.app.ui.viewmodel.AccountsViewModel
 import eu.budgetcompanion.app.ui.viewmodel.BackupViewModel
+import eu.budgetcompanion.app.ui.viewmodel.CategorySettingsViewModel
 import eu.budgetcompanion.app.ui.viewmodel.ImportViewModel
 import eu.budgetcompanion.app.ui.viewmodel.ReportsViewModel
 import eu.budgetcompanion.app.ui.viewmodel.TransactionsViewModel
@@ -23,6 +24,8 @@ class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.
                     container.categoryRepository,
                     container.categorizeTransactionsUseCase,
                     container.detectTransfersUseCase,
+                    container.accountRepository,
+                    container.sharedFilterStore,
                 )
 
             ImportViewModel::class.java ->
@@ -34,10 +37,18 @@ class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.
                 )
 
             ReportsViewModel::class.java ->
-                ReportsViewModel(container.reporting)
+                ReportsViewModel(
+                    container.reporting,
+                    container.sharedFilterStore,
+                    container.accountRepository,
+                    container.widgetConfigRepository,
+                )
 
             BackupViewModel::class.java ->
                 BackupViewModel(container.exportBackupUseCase)
+
+            CategorySettingsViewModel::class.java ->
+                CategorySettingsViewModel(container.categoryRepository, container.deleteCategoryUseCase)
 
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }

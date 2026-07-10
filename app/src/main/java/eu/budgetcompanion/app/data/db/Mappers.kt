@@ -6,10 +6,12 @@ import eu.budgetcompanion.app.domain.model.AmountMode
 import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.CategoryRule
-import eu.budgetcompanion.app.domain.model.CategoryType
 import eu.budgetcompanion.app.domain.model.ImportBatch
 import eu.budgetcompanion.app.domain.model.MatcherType
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
+import eu.budgetcompanion.app.domain.model.WidgetConfig
+import eu.budgetcompanion.app.domain.model.WidgetType
 import java.time.LocalDate
 
 fun AccountEntity.toDomain(): Account = Account(
@@ -38,6 +40,7 @@ fun TransactionEntity.toDomain(): Transaction = Transaction(
     rawDescription = rawDescription,
     normalizedMerchant = normalizedMerchant,
     categoryId = categoryId,
+    needsWantsTag = needsWantsTag?.let { NeedsWants.valueOf(it) },
     isTransfer = isTransfer,
     transferPairId = transferPairId,
     sourceBatchId = sourceBatchId,
@@ -52,6 +55,7 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     rawDescription = rawDescription,
     normalizedMerchant = normalizedMerchant,
     categoryId = categoryId,
+    needsWantsTag = needsWantsTag?.name,
     isTransfer = isTransfer,
     transferPairId = transferPairId,
     sourceBatchId = sourceBatchId,
@@ -61,14 +65,14 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
 fun CategoryEntity.toDomain(): Category = Category(
     id = id,
     name = name,
-    type = CategoryType.valueOf(type),
+    color = color,
     parentId = parentId,
 )
 
 fun Category.toEntity(): CategoryEntity = CategoryEntity(
     id = id,
     name = name,
-    type = type.name,
+    color = color,
     parentId = parentId,
 )
 
@@ -108,6 +112,18 @@ fun ImportBatch.toEntity(): ImportBatchEntity = ImportBatchEntity(
     checksum = checksum,
     bankProfileId = bankProfileId,
     rowCount = rowCount,
+)
+
+fun WidgetConfigEntity.toDomain(): WidgetConfig = WidgetConfig(
+    id = id,
+    type = WidgetType.valueOf(type),
+    position = position,
+)
+
+fun WidgetConfig.toEntity(): WidgetConfigEntity = WidgetConfigEntity(
+    id = id,
+    type = type.name,
+    position = position,
 )
 
 fun BankProfileEntity.toDomain(): BankProfile = BankProfile(

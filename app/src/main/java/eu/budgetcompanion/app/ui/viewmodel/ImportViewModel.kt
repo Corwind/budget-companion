@@ -3,6 +3,7 @@ package eu.budgetcompanion.app.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.budgetcompanion.app.domain.model.Account
+import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.parser.StatementFormat
 import eu.budgetcompanion.app.domain.parser.StatementFormatDetector
@@ -136,6 +137,30 @@ class ImportViewModel(
 
     fun clearDetection() {
         _uiState.value = _uiState.value.copy(detected = null)
+    }
+
+    /**
+     * Creates an account from within the import form (e.g. when none exist yet or none match) and
+     * invokes [onCreated] with its id once persisted, so the caller can auto-select it.
+     */
+    fun createAccountInline(
+        name: String,
+        type: AccountType,
+        bankProfileId: Long?,
+        accountNumber: String?,
+        onCreated: (Long) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val id = accountRepository.upsert(
+                Account(
+                    name = name,
+                    type = type,
+                    bankProfileId = bankProfileId,
+                    accountNumber = accountNumber?.takeIf { it.isNotBlank() },
+                ),
+            )
+            onCreated(id)
+        }
     }
 
     /** Manual fallback (unrecognized files): import with an explicitly chosen bank profile. */

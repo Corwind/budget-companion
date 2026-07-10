@@ -2,12 +2,14 @@ package eu.budgetcompanion.app.domain.usecase
 
 import eu.budgetcompanion.app.domain.categorize.CategoryRuleEngine
 import eu.budgetcompanion.app.domain.categorize.MerchantNormalizer
+import eu.budgetcompanion.app.domain.classify.TransactionClassifier
 import eu.budgetcompanion.app.domain.dedup.Deduplicator
 import eu.budgetcompanion.app.domain.dedup.KeyedTransaction
 import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.CategoryRule
 import eu.budgetcompanion.app.domain.model.ImportBatch
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.ParseResult
 import eu.budgetcompanion.app.domain.model.ParsedTransaction
 import eu.budgetcompanion.app.domain.model.Transaction
@@ -109,10 +111,12 @@ internal class FakeTransactionRepository(
     private val uncategorized: List<Transaction> = emptyList(),
     private val existingKeys: Set<String> = emptySet(),
     var nonTransfer: List<Transaction> = emptyList(),
+    var categorized: List<Transaction> = emptyList(),
 ) : TransactionRepository {
     val inserted = mutableListOf<Transaction>()
     val updates = mutableListOf<Triple<Long, Long?, String?>>()
     val linkedPairs = mutableListOf<Pair<Long, Long>>()
+    val clearedCategoryIds = mutableListOf<Long>()
 
     override suspend fun insertAll(transactions: List<Transaction>): List<Long> {
         inserted.addAll(transactions)
@@ -127,15 +131,39 @@ internal class FakeTransactionRepository(
 
     override suspend fun getUncategorized(accountId: Long): List<Transaction> = uncategorized
 
+    override suspend fun getAllCategorized(): List<Transaction> = categorized
+
     override suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?) {
         updates.add(Triple(id, categoryId, normalizedMerchant))
     }
 
     override suspend fun getAllNonTransfer(): List<Transaction> = nonTransfer
 
+    override fun observeAllNonTransfer(): Flow<List<Transaction>> = flowOf(nonTransfer)
+
     override suspend fun linkTransfer(idA: Long, idB: Long) {
         linkedPairs.add(idA to idB)
     }
+
+    override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {}
+
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {}
+
+    override suspend fun clearCategory(categoryId: Long) {
+        clearedCategoryIds.add(categoryId)
+    }
+}
+
+internal class FakeTransactionClassifier(
+    private val predictions: Map<String, Long> = emptyMap(),
+) : TransactionClassifier {
+    val trainCalls = mutableListOf<List<Transaction>>()
+
+    override suspend fun train(labeled: List<Transaction>) {
+        trainCalls.add(labeled)
+    }
+
+    override fun predict(description: String, merchant: String?): Long? = predictions[description]
 }
 
 internal class FakeImportBatchRepository(

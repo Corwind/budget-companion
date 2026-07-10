@@ -1,7 +1,6 @@
 package eu.budgetcompanion.app.data.seed
 
 import com.google.common.truth.Truth.assertThat
-import eu.budgetcompanion.app.domain.model.CategoryType
 import org.junit.Test
 
 class SeedCategoriesTest {
@@ -18,20 +17,19 @@ class SeedCategoriesTest {
     }
 
     @Test
-    fun categories_haveExpectedNamesAndTypes() {
-        val byName = SeedCategories.categories.associateBy { it.name }
+    fun categories_haveNonBlankColors() {
+        SeedCategories.categories.forEach {
+            assertThat(it.color).matches("^#[0-9A-Fa-f]{6}$")
+        }
+    }
 
-        assertThat(byName.getValue("Rent/Mortgage").type).isEqualTo(CategoryType.NECESSARY)
-        assertThat(byName.getValue("Groceries").type).isEqualTo(CategoryType.NECESSARY)
-        assertThat(byName.getValue("Utilities").type).isEqualTo(CategoryType.NECESSARY)
-        assertThat(byName.getValue("Transport").type).isEqualTo(CategoryType.NECESSARY)
-        assertThat(byName.getValue("Health/Pharmacy").type).isEqualTo(CategoryType.NECESSARY)
-        assertThat(byName.getValue("Insurance").type).isEqualTo(CategoryType.NECESSARY)
-        assertThat(byName.getValue("Telecom").type).isEqualTo(CategoryType.NECESSARY)
-        assertThat(byName.getValue("Subscriptions").type).isEqualTo(CategoryType.UNNECESSARY)
-        assertThat(byName.getValue("Dining").type).isEqualTo(CategoryType.UNNECESSARY)
-        assertThat(byName.getValue("Leisure").type).isEqualTo(CategoryType.UNNECESSARY)
-        assertThat(byName.getValue("Savings").type).isEqualTo(CategoryType.SAVINGS)
-        assertThat(byName.getValue("Income/Salary").type).isEqualTo(CategoryType.INCOME)
+    @Test
+    fun categories_haveExpectedNames() {
+        val names = SeedCategories.categories.map { it.name }
+
+        assertThat(names).containsExactly(
+            "Rent/Mortgage", "Groceries", "Utilities", "Transport", "Health/Pharmacy", "Insurance",
+            "Telecom", "Subscriptions", "Dining", "Leisure", "Savings", "Income/Salary",
+        )
     }
 }

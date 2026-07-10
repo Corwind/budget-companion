@@ -1,34 +1,34 @@
 package eu.budgetcompanion.app.domain.report
 
-import eu.budgetcompanion.app.domain.model.CategoryType
+import eu.budgetcompanion.app.domain.filter.SharedFilter
 
-/** Scope of a report: a single account, or all accounts when [accountId] is null (global). */
-data class ReportScope(val accountId: Long? = null)
+/** Reports speak the same account+timeframe scope as the shared filter (Transactions/Reports). */
+typealias ReportScope = SharedFilter
 
 /**
  * Aggregated totals for a period, in signed-free minor units (cents, always non-negative magnitudes).
- * Transfers are excluded upstream. [netCents] is income minus spending minus savings.
+ * Transfers are excluded upstream. Income/spending are derived from each transaction's amount sign.
  */
 data class PeriodSummary(
     val incomeCents: Long,
     val spendingCents: Long,
-    val savingsCents: Long,
 ) {
-    val netCents: Long get() = incomeCents - spendingCents - savingsCents
+    val netCents: Long get() = incomeCents - spendingCents
 }
 
-/** Total spending for one category (or uncategorized when [categoryId] is null). */
+/** Total spending for one category (or uncategorized when [categoryId] is null), with its display color. */
 data class CategorySpending(
     val categoryId: Long?,
     val categoryName: String,
-    val categoryType: CategoryType?,
+    val categoryColor: String,
     val totalCents: Long,
 )
 
-/** The necessary vs. unnecessary spending split. */
-data class NecessaryBreakdown(
-    val necessaryCents: Long,
-    val unnecessaryCents: Long,
+/** The needs vs. wants spending split — an independent per-transaction tag, unrelated to category. */
+data class NeedsWantsBreakdown(
+    val needsCents: Long,
+    val wantsCents: Long,
+    val untaggedCents: Long,
 )
 
 /** A [PeriodSummary] for one calendar month. */

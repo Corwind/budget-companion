@@ -41,14 +41,29 @@ interface TransactionDao {
     )
     suspend fun getUncategorized(accountId: Long): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE categoryId IS NOT NULL")
+    suspend fun getAllCategorized(): List<TransactionEntity>
+
     @Query("UPDATE transactions SET categoryId = :categoryId, normalizedMerchant = :normalizedMerchant WHERE id = :id")
     suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?)
 
     @Query("SELECT * FROM transactions WHERE isTransfer = 0 ORDER BY dateEpochDay, id")
     suspend fun getAllNonTransfer(): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE isTransfer = 0 ORDER BY dateEpochDay, id")
+    fun observeAllNonTransfer(): Flow<List<TransactionEntity>>
+
     @Query("UPDATE transactions SET isTransfer = 1, transferPairId = :pairId WHERE id = :id")
     suspend fun setTransfer(id: Long, pairId: Long)
+
+    @Query("UPDATE transactions SET categoryId = :categoryId WHERE id IN (:ids)")
+    suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?)
+
+    @Query("UPDATE transactions SET needsWantsTag = :tag WHERE id = :id")
+    suspend fun setNeedsWantsTag(id: Long, tag: String?)
+
+    @Query("UPDATE transactions SET categoryId = NULL WHERE categoryId = :categoryId")
+    suspend fun clearCategory(categoryId: Long)
 }
 
 @Dao
@@ -103,6 +118,24 @@ interface ImportBatchDao {
 
     @Query("SELECT * FROM import_batches WHERE id = :id")
     suspend fun getById(id: Long): ImportBatchEntity?
+}
+
+@Dao
+interface WidgetConfigDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(widget: WidgetConfigEntity): Long
+
+    @Query("SELECT * FROM widget_configs ORDER BY position")
+    fun observeAll(): Flow<List<WidgetConfigEntity>>
+
+    @Query("SELECT COUNT(*) FROM widget_configs")
+    suspend fun count(): Int
+
+    @Query("DELETE FROM widget_configs WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("UPDATE widget_configs SET position = :position WHERE id = :id")
+    suspend fun updatePosition(id: Long, position: Int)
 }
 
 @Dao

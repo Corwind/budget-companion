@@ -6,7 +6,6 @@ import com.google.common.truth.Truth.assertThat
 import eu.budgetcompanion.app.data.db.AppDatabase
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.CategoryRule
-import eu.budgetcompanion.app.domain.model.CategoryType
 import eu.budgetcompanion.app.domain.model.MatcherType
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -30,7 +29,7 @@ class RoomCategoryRuleRepositoryTest {
         ).allowMainThreadQueries().build()
         repository = RoomCategoryRuleRepository(db.categoryRuleDao())
         categoryId = RoomCategoryRepository(db.categoryDao())
-            .upsert(Category(name = "Groceries", type = CategoryType.NECESSARY))
+            .upsert(Category(name = "Groceries", color = "#111111"))
     }
 
     @After

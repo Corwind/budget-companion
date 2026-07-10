@@ -11,8 +11,8 @@ import eu.budgetcompanion.app.domain.model.AmountMode
 import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.CategoryRule
-import eu.budgetcompanion.app.domain.model.CategoryType
 import eu.budgetcompanion.app.domain.model.MatcherType
+import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import java.time.LocalDate
 
@@ -23,10 +23,10 @@ fun BackupAccount.toDomain(): Account =
     Account(id = id, name = name, type = AccountType.valueOf(type), currency = currency, bankProfileId = bankProfileId, accountNumber = accountNumber)
 
 fun Category.toBackup(): BackupCategory =
-    BackupCategory(id = id, name = name, type = type.name, parentId = parentId)
+    BackupCategory(id = id, name = name, color = color, parentId = parentId)
 
 fun BackupCategory.toDomain(): Category =
-    Category(id = id, name = name, type = CategoryType.valueOf(type), parentId = parentId)
+    Category(id = id, name = name, color = color, parentId = parentId)
 
 fun CategoryRule.toBackup(): BackupCategoryRule = BackupCategoryRule(
     id = id,
@@ -90,6 +90,7 @@ fun Transaction.toBackup(): BackupTransaction = BackupTransaction(
     rawDescription = rawDescription,
     normalizedMerchant = normalizedMerchant,
     categoryId = categoryId,
+    needsWantsTag = needsWantsTag?.name,
     isTransfer = isTransfer,
     transferPairId = transferPairId,
     sourceBatchId = sourceBatchId,
@@ -104,6 +105,7 @@ fun BackupTransaction.toDomain(): Transaction = Transaction(
     rawDescription = rawDescription,
     normalizedMerchant = normalizedMerchant,
     categoryId = categoryId,
+    needsWantsTag = needsWantsTag?.let { NeedsWants.valueOf(it) },
     isTransfer = isTransfer,
     transferPairId = transferPairId,
     sourceBatchId = sourceBatchId,

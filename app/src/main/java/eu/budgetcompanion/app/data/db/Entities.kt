@@ -43,6 +43,7 @@ data class TransactionEntity(
     val rawDescription: String,
     val normalizedMerchant: String?,
     val categoryId: Long?,
+    val needsWantsTag: String? = null,
     val isTransfer: Boolean,
     val transferPairId: Long?,
     val sourceBatchId: Long?,
@@ -53,7 +54,7 @@ data class TransactionEntity(
 data class CategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val type: String,
+    val color: String,
     val parentId: Long?,
 )
 
@@ -90,6 +91,13 @@ data class ImportBatchEntity(
     val checksum: String,
     val bankProfileId: Long?,
     val rowCount: Int,
+)
+
+@Entity(tableName = "widget_configs")
+data class WidgetConfigEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: String,
+    val position: Int,
 )
 
 @Entity(tableName = "bank_profiles")

@@ -21,6 +21,11 @@ private class FakeAccountRepository(
     private var nextId = 1L
 
     override suspend fun upsert(account: Account): Long {
+        if (account.id != 0L && accounts.value.any { it.id == account.id }) {
+            upserted.add(account)
+            accounts.value = accounts.value.map { if (it.id == account.id) account else it }
+            return account.id
+        }
         val id = nextId++
         val stored = account.copy(id = id)
         upserted.add(stored)
@@ -82,5 +87,55 @@ class AccountsViewModelTest {
         assertThat(viewModel.uiState.value.accounts).containsExactly(
             Account(id = 1L, name = "Savings", type = AccountType.SAVINGS, bankProfileId = 7L),
         )
+    }
+
+    @Test
+    fun `editAccount updates name and number but preserves type, currency and bank`() = runTest {
+        val original = Account(
+            id = 1L,
+            name = "Checking",
+            type = AccountType.CHECKING,
+            currency = "EUR",
+            bankProfileId = 7L,
+            accountNumber = "OLD-1",
+        )
+        val repository = FakeAccountRepository(initial = listOf(original))
+        val viewModel = AccountsViewModel(repository, FakeBankProfileRepository())
+        advanceUntilIdle()
+
+        viewModel.editAccount(id = 1L, name = "Main checking", accountNumber = "NEW-9")
+        advanceUntilIdle()
+
+        val updated = viewModel.uiState.value.accounts.first { it.id == 1L }
+        assertThat(updated.name).isEqualTo("Main checking")
+        assertThat(updated.accountNumber).isEqualTo("NEW-9")
+        assertThat(updated.type).isEqualTo(AccountType.CHECKING)
+        assertThat(updated.currency).isEqualTo("EUR")
+        assertThat(updated.bankProfileId).isEqualTo(7L)
+    }
+
+    @Test
+    fun `editAccount with blank account number clears it`() = runTest {
+        val original = Account(id = 1L, name = "Checking", type = AccountType.CHECKING, accountNumber = "OLD-1")
+        val repository = FakeAccountRepository(initial = listOf(original))
+        val viewModel = AccountsViewModel(repository, FakeBankProfileRepository())
+        advanceUntilIdle()
+
+        viewModel.editAccount(id = 1L, name = "Checking", accountNumber = " ")
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.accounts.first { it.id == 1L }.accountNumber).isNull()
+    }
+
+    @Test
+    fun `editAccount is a no-op for an unknown id`() = runTest {
+        val repository = FakeAccountRepository()
+        val viewModel = AccountsViewModel(repository, FakeBankProfileRepository())
+        advanceUntilIdle()
+
+        viewModel.editAccount(id = 42L, name = "Ghost", accountNumber = null)
+        advanceUntilIdle()
+
+        assertThat(repository.upserted).isEmpty()
     }
 }

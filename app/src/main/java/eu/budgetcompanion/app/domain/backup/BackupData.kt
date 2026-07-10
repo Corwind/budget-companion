@@ -36,7 +36,7 @@ data class BackupAccount(
 )
 
 @Serializable
-data class BackupCategory(val id: Long, val name: String, val type: String, val parentId: Long?)
+data class BackupCategory(val id: Long, val name: String, val color: String, val parentId: Long?)
 
 @Serializable
 data class BackupCategoryRule(
@@ -76,6 +76,7 @@ data class BackupTransaction(
     val rawDescription: String,
     val normalizedMerchant: String?,
     val categoryId: Long?,
+    val needsWantsTag: String? = null,
     val isTransfer: Boolean,
     val transferPairId: Long?,
     val sourceBatchId: Long?,

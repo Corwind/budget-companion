@@ -1,36 +1,51 @@
 package eu.budgetcompanion.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.ui.viewmodel.AccountsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountsScreen(viewModel: AccountsViewModel, modifier: Modifier = Modifier) {
+fun AccountsScreen(
+    viewModel: AccountsViewModel,
+    modifier: Modifier = Modifier,
+    onAccountClick: (Long) -> Unit = {},
+) {
     val state by viewModel.uiState.collectAsState()
+    var editingAccount by remember { mutableStateOf<Account?>(null) }
 
     var name by remember { mutableStateOf("") }
     var type by remember { mutableStateOf(AccountType.CHECKING) }
@@ -139,15 +154,83 @@ fun AccountsScreen(viewModel: AccountsViewModel, modifier: Modifier = Modifier) 
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.accounts) { account ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(text = account.name)
-                            Text(text = account.type.name)
-                            Text(text = state.banks.firstOrNull { it.id == account.bankProfileId }?.bankName ?: "—")
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { onAccountClick(account.id) },
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text(text = account.name)
+                                Text(text = account.type.name)
+                                Text(
+                                    text = state.banks.firstOrNull { it.id == account.bankProfileId }?.bankName ?: "—",
+                                )
+                            }
+                            IconButton(onClick = { editingAccount = account }) {
+                                Icon(Icons.Filled.Edit, contentDescription = "Edit ${account.name}")
+                            }
                         }
                     }
                 }
             }
         }
     }
+
+    editingAccount?.let { account ->
+        EditAccountDialog(
+            account = account,
+            onDismiss = { editingAccount = null },
+            onSave = { newName, newNumber ->
+                viewModel.editAccount(account.id, newName, newNumber)
+                editingAccount = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun EditAccountDialog(
+    account: Account,
+    onDismiss: () -> Unit,
+    onSave: (String, String?) -> Unit,
+) {
+    var name by remember(account.id) { mutableStateOf(account.name) }
+    var accountNumber by remember(account.id) { mutableStateOf(account.accountNumber.orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit account") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Account name") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = accountNumber,
+                    onValueChange = { accountNumber = it },
+                    label = { Text("Account number") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name, accountNumber.takeIf { it.isNotBlank() }) },
+                enabled = name.isNotBlank(),
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }
