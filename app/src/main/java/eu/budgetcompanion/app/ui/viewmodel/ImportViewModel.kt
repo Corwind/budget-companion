@@ -9,12 +9,15 @@ import eu.budgetcompanion.app.domain.parser.StatementFormat
 import eu.budgetcompanion.app.domain.parser.StatementFormatDetector
 import eu.budgetcompanion.app.domain.repository.AccountRepository
 import eu.budgetcompanion.app.domain.repository.BankProfileRepository
+import eu.budgetcompanion.app.domain.usecase.ImportProgress
 import eu.budgetcompanion.app.domain.usecase.ImportRequest
 import eu.budgetcompanion.app.domain.usecase.ImportResult
 import eu.budgetcompanion.app.domain.usecase.ImportStatementUseCase
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 sealed interface ImportOutcome {
@@ -45,6 +48,8 @@ data class ImportUiState(
     val bankProfiles: List<BankProfile> = emptyList(),
     val detected: DetectedImport? = null,
     val lastOutcome: ImportOutcome? = null,
+    /** Current pipeline step while an import is running; null when idle. */
+    val progress: ImportProgress? = null,
 )
 
 class ImportViewModel(
@@ -122,16 +127,14 @@ class ImportViewModel(
     fun confirmImport(accountId: Long) {
         val d = _uiState.value.detected ?: return
         viewModelScope.launch {
-            val outcome = runImport {
-                when {
-                    d.isCamt -> importStatement.importCamt053(accountId, d.fileName, d.bytes)
-                    d.profile != null -> importStatement.import(
-                        ImportRequest(accountId, d.fileName, d.bytes, d.profile),
-                    )
-                    else -> null
-                }
+            val outcome = when {
+                d.isCamt -> collectImport(importStatement.importCamt053(accountId, d.fileName, d.bytes))
+                d.profile != null -> collectImport(
+                    importStatement.import(ImportRequest(accountId, d.fileName, d.bytes, d.profile)),
+                )
+                else -> ImportOutcome.Error("Unrecognized file — choose a bank manually")
             }
-            _uiState.value = _uiState.value.copy(detected = null, lastOutcome = outcome)
+            _uiState.value = _uiState.value.copy(detected = null, lastOutcome = outcome, progress = null)
         }
     }
 
@@ -170,20 +173,36 @@ class ImportViewModel(
             val outcome = if (profile == null) {
                 ImportOutcome.Error("Unknown bank profile: $profileId")
             } else {
-                runImport { importStatement.import(ImportRequest(accountId, fileName, bytes, profile)) }
+                collectImport(importStatement.import(ImportRequest(accountId, fileName, bytes, profile)))
             }
-            _uiState.value = _uiState.value.copy(detected = null, lastOutcome = outcome)
+            _uiState.value = _uiState.value.copy(detected = null, lastOutcome = outcome, progress = null)
         }
     }
 
-    private suspend fun runImport(block: suspend () -> ImportResult?): ImportOutcome =
+    /**
+     * Collects [progressFlow], updating [ImportUiState.progress] as each step arrives, and maps the
+     * terminal [ImportProgress.Done] / [ImportProgress.Failed] value into an [ImportOutcome]. Any
+     * exception surfacing from collection itself (rather than a [ImportProgress.Failed] emission) is
+     * also reported as an error, so a crash mid-pipeline can never leave the caller hanging.
+     */
+    private suspend fun collectImport(progressFlow: Flow<ImportProgress>): ImportOutcome {
+        var outcome: ImportOutcome = ImportOutcome.Error("Import did not complete")
         try {
-            when (val result = block()) {
-                is ImportResult.Success -> ImportOutcome.Success(result)
-                is ImportResult.AlreadyImported -> ImportOutcome.AlreadyImported
-                null -> ImportOutcome.Error("Unrecognized file — choose a bank manually")
+            progressFlow.collect { step ->
+                when (step) {
+                    is ImportProgress.Done -> {
+                        outcome = when (val result = step.result) {
+                            is ImportResult.Success -> ImportOutcome.Success(result)
+                            is ImportResult.AlreadyImported -> ImportOutcome.AlreadyImported
+                        }
+                    }
+                    is ImportProgress.Failed -> outcome = ImportOutcome.Error(step.message)
+                    else -> _uiState.value = _uiState.value.copy(progress = step)
+                }
             }
         } catch (e: Exception) {
-            ImportOutcome.Error(e.message ?: "Import failed")
+            outcome = ImportOutcome.Error(e.message ?: "Import failed")
         }
+        return outcome
+    }
 }

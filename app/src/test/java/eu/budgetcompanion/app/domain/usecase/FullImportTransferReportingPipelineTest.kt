@@ -114,7 +114,7 @@ class FullImportTransferReportingPipelineTest {
             detectTransfers = detectTransfers,
             categorizeTransactions = NoOpCategorizeTransactionsUseCase(),
         )
-        checkingImport.import(ImportRequest(accountId = checking, fileName = "checking.csv", bytes = "checking-export".toByteArray(), profile = profile))
+        checkingImport.import(ImportRequest(accountId = checking, fileName = "checking.csv", bytes = "checking-export".toByteArray(), profile = profile)).result()
 
         // Nothing to pair with yet: the checking leg alone still counts as spending.
         val reportingAfterFirstImport = DefaultReporting(transactionRepository, NoCategoryRepository())
@@ -137,7 +137,7 @@ class FullImportTransferReportingPipelineTest {
             detectTransfers = detectTransfers,
             categorizeTransactions = NoOpCategorizeTransactionsUseCase(),
         )
-        savingsImport.import(ImportRequest(accountId = savings, fileName = "savings.csv", bytes = "savings-export".toByteArray(), profile = profile))
+        savingsImport.import(ImportRequest(accountId = savings, fileName = "savings.csv", bytes = "savings-export".toByteArray(), profile = profile)).result()
 
         val reporting = DefaultReporting(transactionRepository, NoCategoryRepository())
         val summary = reporting.periodSummary(ReportScope()).first()
