@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.BankProfile
+import eu.budgetcompanion.app.domain.model.displayBankName
 import eu.budgetcompanion.app.ui.viewmodel.AccountsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,7 +74,7 @@ fun AccountsScreen(
                                 Text(text = account.name)
                                 Text(text = account.type.name)
                                 Text(
-                                    text = state.banks.firstOrNull { it.id == account.bankProfileId }?.bankName ?: "—",
+                                    text = state.banks.firstOrNull { it.id == account.bankProfileId }?.displayBankName() ?: "—",
                                 )
                             }
                             IconButton(onClick = { editingAccount = account }) {
@@ -171,12 +172,13 @@ private fun AddAccountDialog(
                 if (banks.isEmpty()) {
                     Text("No banks available")
                 } else {
+                    val distinctBanks = remember(banks) { banks.distinctBy { it.displayBankName() } }
                     ExposedDropdownMenuBox(
                         expanded = bankExpanded,
                         onExpandedChange = { bankExpanded = it },
                     ) {
                         OutlinedTextField(
-                            value = selectedBank?.bankName ?: "Select bank",
+                            value = selectedBank?.displayBankName() ?: "Select bank",
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Bank") },
@@ -187,9 +189,9 @@ private fun AddAccountDialog(
                             expanded = bankExpanded,
                             onDismissRequest = { bankExpanded = false },
                         ) {
-                            banks.forEach { bank ->
+                            distinctBanks.forEach { bank ->
                                 DropdownMenuItem(
-                                    text = { Text(bank.bankName) },
+                                    text = { Text(bank.displayBankName()) },
                                     onClick = {
                                         selectedBank = bank
                                         bankExpanded = false

@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.BankProfile
+import eu.budgetcompanion.app.domain.model.displayBankName
 import eu.budgetcompanion.app.domain.usecase.ImportProgress
 import eu.budgetcompanion.app.ui.viewmodel.ImportOutcome
 import eu.budgetcompanion.app.ui.viewmodel.ImportViewModel
@@ -201,8 +202,11 @@ fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
                         )
 
                         val selectedProfileName =
-                            state.bankProfiles.firstOrNull { it.id == selectedProfileId }?.bankName
+                            state.bankProfiles.firstOrNull { it.id == selectedProfileId }?.displayBankName()
                                 ?: "Select bank"
+                        val distinctBankProfiles = remember(state.bankProfiles) {
+                            state.bankProfiles.distinctBy { it.displayBankName() }
+                        }
 
                         ExposedDropdownMenuBox(
                             expanded = profileMenuExpanded,
@@ -223,9 +227,9 @@ fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
                                 expanded = profileMenuExpanded,
                                 onDismissRequest = { profileMenuExpanded = false },
                             ) {
-                                state.bankProfiles.forEach { profile ->
+                                distinctBankProfiles.forEach { profile ->
                                     DropdownMenuItem(
-                                        text = { Text(profile.bankName) },
+                                        text = { Text(profile.displayBankName()) },
                                         onClick = {
                                             selectedProfileId = profile.id
                                             profileMenuExpanded = false
@@ -406,8 +410,11 @@ private fun CreateAccountDialog(
                 }
 
                 if (bankProfiles.isNotEmpty()) {
-                    val selectedBankName = bankProfiles.firstOrNull { it.id == selectedBankId }?.bankName
+                    val selectedBankName = bankProfiles.firstOrNull { it.id == selectedBankId }?.displayBankName()
                         ?: "Select bank"
+                    val distinctBankProfiles = remember(bankProfiles) {
+                        bankProfiles.distinctBy { it.displayBankName() }
+                    }
                     ExposedDropdownMenuBox(
                         expanded = bankMenuExpanded,
                         onExpandedChange = { bankMenuExpanded = it },
@@ -425,9 +432,9 @@ private fun CreateAccountDialog(
                             expanded = bankMenuExpanded,
                             onDismissRequest = { bankMenuExpanded = false },
                         ) {
-                            bankProfiles.forEach { bank ->
+                            distinctBankProfiles.forEach { bank ->
                                 DropdownMenuItem(
-                                    text = { Text(bank.bankName) },
+                                    text = { Text(bank.displayBankName()) },
                                     onClick = {
                                         selectedBankId = bank.id
                                         bankMenuExpanded = false

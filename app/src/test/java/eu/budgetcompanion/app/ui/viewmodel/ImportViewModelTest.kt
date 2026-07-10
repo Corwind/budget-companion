@@ -138,6 +138,27 @@ class ImportViewModelTest {
     }
 
     @Test
+    fun `analyze matches an account created under one Revolut layout to a file detected as the other`() = runTest {
+        val flatRevolut = profile(id = 10L, name = "Revolut")
+        val consolidatedRevolut = profile(id = 11L, name = "Revolut Consolidated")
+        val account = Account(id = 5, name = "Revolut EUR", type = AccountType.CHECKING, bankProfileId = 10L)
+        val (viewModel, _) = vm(
+            accounts = listOf(account),
+            profiles = listOf(flatRevolut, consolidatedRevolut),
+            detector = FakeDetector(StatementFormat.Csv(consolidatedRevolut, accountNumber = null)),
+        )
+        advanceUntilIdle()
+
+        viewModel.analyze("consolidated.csv", byteArrayOf(1))
+        advanceUntilIdle()
+
+        val detected = viewModel.uiState.value.detected!!
+        assertThat(detected.candidateAccounts.map { it.id }).containsExactly(5L)
+        assertThat(detected.resolvedAccountId).isEqualTo(5L)
+        assertThat(detected.bankLabel).isEqualTo("Revolut")
+    }
+
+    @Test
     fun `analyze CAMT confirmImport routes to camt import`() = runTest {
         val account = Account(id = 8, name = "Main", type = AccountType.CHECKING, bankProfileId = 1L)
         val (viewModel, useCase) = vm(accounts = listOf(account), detector = FakeDetector(StatementFormat.Camt053))

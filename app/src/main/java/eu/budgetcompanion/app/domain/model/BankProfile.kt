@@ -44,3 +44,11 @@ enum class AmountMode {
     SINGLE_SIGNED,
     SEPARATE_DEBIT_CREDIT,
 }
+
+/**
+ * User-facing bank identity for [profile]. Some banks export more than one incompatible CSV layout
+ * (e.g. Revolut's flat per-transaction export vs. its consolidated statement export), each needing
+ * its own [BankProfile] row for parsing, but they should present as a single bank everywhere a user
+ * picks or sees "which bank" — dropdowns, detected-format labels, account-to-file matching.
+ */
+fun BankProfile.displayBankName(): String = if (bankName == "Revolut Consolidated") "Revolut" else bankName
