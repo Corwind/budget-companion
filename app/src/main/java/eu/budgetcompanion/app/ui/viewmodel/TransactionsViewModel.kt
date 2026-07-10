@@ -23,10 +23,12 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 private const val UNCATEGORIZED_LABEL = "Uncategorized"
+private const val UNCATEGORIZED_COLOR = "#9E9E9E"
 
 data class TransactionWithCategory(
     val transaction: Transaction,
     val categoryName: String,
+    val categoryColor: String,
 )
 
 data class TransactionsUiState(
@@ -37,8 +39,8 @@ data class TransactionsUiState(
     val selectionMode: Boolean = false,
     val selectedIds: Set<Long> = emptySet(),
 ) {
-    /** Non-null only when the filter narrows to exactly one account — required by [TransactionsViewModel.categorizeNow]. */
-    val singleAccountId: Long? get() = filter.accountIds?.singleOrNull()
+    /** The accounts [TransactionsViewModel.categorizeNow] would run against: the filter's accounts, or all known accounts when unfiltered. */
+    val categorizableAccountIds: Set<Long> get() = filter.accountIds ?: accounts.map { it.id }.toSet()
 }
 
 class TransactionsViewModel(
@@ -62,10 +64,17 @@ class TransactionsViewModel(
             categoryRepository.observeAll(),
             accountRepository.observeAll(),
         ) { filter, transactions, categories, accounts ->
-            val categoryNames = categories.associate { it.id to it.name }
+            val categoriesById = categories.associateBy { it.id }
             val scoped = transactions
                 .filter { filter.matchesAccount(it.accountId) && filter.timeframe.contains(it.date) }
-                .map { tx -> TransactionWithCategory(tx, tx.categoryId?.let { categoryNames[it] } ?: UNCATEGORIZED_LABEL) }
+                .map { tx ->
+                    val category = tx.categoryId?.let { categoriesById[it] }
+                    TransactionWithCategory(
+                        transaction = tx,
+                        categoryName = category?.name ?: UNCATEGORIZED_LABEL,
+                        categoryColor = category?.color ?: UNCATEGORIZED_COLOR,
+                    )
+                }
             TransactionsUiState(filter = filter, accounts = accounts, transactions = scoped, categories = categories)
         }.onEach { next ->
             // A changed filter invalidates any in-progress selection (its ids may no longer be in view);
@@ -85,9 +94,10 @@ class TransactionsViewModel(
     }
 
     fun categorizeNow() {
-        val accountId = _uiState.value.singleAccountId ?: return
+        val targetAccountIds = _uiState.value.categorizableAccountIds
+        if (targetAccountIds.isEmpty()) return
         viewModelScope.launch {
-            categorizeTransactions.categorizeUncategorized(accountId)
+            targetAccountIds.forEach { categorizeTransactions.categorizeUncategorized(it) }
         }
     }
 

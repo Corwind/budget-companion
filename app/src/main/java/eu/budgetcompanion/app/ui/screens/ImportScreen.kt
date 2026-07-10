@@ -29,12 +29,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.BankProfile
 import eu.budgetcompanion.app.ui.viewmodel.ImportOutcome
 import eu.budgetcompanion.app.ui.viewmodel.ImportViewModel
 
 private const val CREATE_ACCOUNT_OPTION = "+ Create new account"
+
+/**
+ * Resolves the label for the account dropdown. [candidates] is a snapshot taken at analyze() time
+ * (so it never contains an account created afterwards via the inline "+ Create new account" flow);
+ * [liveAccounts] is the reactive, always-up-to-date account list and is checked as a fallback so a
+ * newly created account still shows as selected.
+ */
+internal fun resolveAccountName(
+    candidates: List<Account>,
+    liveAccounts: List<Account>,
+    selectedId: Long?,
+): String {
+    if (selectedId == null) return "Select account"
+    return candidates.firstOrNull { it.id == selectedId }?.name
+        ?: liveAccounts.firstOrNull { it.id == selectedId }?.name
+        ?: "Select account"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,8 +116,7 @@ fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
                         }
 
                         val selectedAccountName =
-                            detected.candidateAccounts.firstOrNull { it.id == selectedAccountId }?.name
-                                ?: "Select account"
+                            resolveAccountName(detected.candidateAccounts, state.accounts, selectedAccountId)
 
                         ExposedDropdownMenuBox(
                             expanded = accountMenuExpanded,
@@ -189,8 +206,7 @@ fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
                         }
 
                         val selectedAccountName =
-                            detected.candidateAccounts.firstOrNull { it.id == selectedAccountId }?.name
-                                ?: "Select account"
+                            resolveAccountName(detected.candidateAccounts, state.accounts, selectedAccountId)
 
                         ExposedDropdownMenuBox(
                             expanded = accountMenuExpanded,
