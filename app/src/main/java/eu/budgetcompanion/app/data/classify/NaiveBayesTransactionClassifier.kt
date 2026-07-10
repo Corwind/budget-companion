@@ -14,7 +14,11 @@ class NaiveBayesTransactionClassifier : TransactionClassifier {
         model.train(
             labeled.mapNotNull { transaction ->
                 val categoryId = transaction.categoryId ?: return@mapNotNull null
-                buildFeatureText(transaction.rawDescription, transaction.normalizedMerchant, transaction.amountCents) to categoryId
+                WeightedExample(
+                    text = buildFeatureText(transaction.rawDescription, transaction.normalizedMerchant, transaction.amountCents),
+                    label = categoryId,
+                    weight = if (transaction.categoryManuallySet) MANUAL_LABEL_WEIGHT else 1,
+                )
             },
         )
     }
