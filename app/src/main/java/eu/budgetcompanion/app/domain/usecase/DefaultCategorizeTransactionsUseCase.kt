@@ -13,8 +13,9 @@ import eu.budgetcompanion.app.domain.repository.TransactionRepository
  * contributes nothing until the user has categorized enough transactions to bootstrap it.
  *
  * Needs/wants has no rule-engine equivalent (manual-only), so [needsWantsClassifier] is the sole
- * automatic source of that tag; it only ever fills in a transaction's tag when still unset, never
- * overwriting a user's own manual choice.
+ * automatic source of that tag; it may re-predict and overwrite a previous automatic guess, but
+ * never touches a transaction whose tag was manually set by the user
+ * ([eu.budgetcompanion.app.domain.model.Transaction.needsWantsManuallySet]).
  */
 class DefaultCategorizeTransactionsUseCase(
     private val normalizer: MerchantNormalizer,
@@ -40,10 +41,10 @@ class DefaultCategorizeTransactionsUseCase(
                 count++
             }
 
-            if (transaction.needsWantsTag == null) {
+            if (!transaction.needsWantsManuallySet) {
                 val predictedTag = needsWantsClassifier.predict(transaction.rawDescription, normalized)
                 if (predictedTag != null) {
-                    transactionRepository.setNeedsWantsTag(transaction.id, predictedTag)
+                    transactionRepository.setNeedsWantsTag(transaction.id, predictedTag, manuallySet = false)
                 }
             }
         }

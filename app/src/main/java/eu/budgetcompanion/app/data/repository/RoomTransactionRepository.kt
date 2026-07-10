@@ -51,8 +51,8 @@ class RoomTransactionRepository(private val dao: TransactionDao) : TransactionRe
         dao.bulkSetCategory(ids, categoryId)
     }
 
-    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) =
-        dao.setNeedsWantsTag(id, tag?.name)
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?, manuallySet: Boolean) =
+        dao.setNeedsWantsTag(id, tag?.name, manuallySet)
 
     override suspend fun clearCategory(categoryId: Long) = dao.clearCategory(categoryId)
 }

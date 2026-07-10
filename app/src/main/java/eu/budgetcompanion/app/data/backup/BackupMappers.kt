@@ -15,6 +15,8 @@ import eu.budgetcompanion.app.domain.model.MatcherType
 import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 
 fun Account.toBackup(): BackupAccount =
     BackupAccount(id = id, name = name, type = type.name, currency = currency, bankProfileId = bankProfileId, accountNumber = accountNumber)
@@ -95,6 +97,9 @@ fun Transaction.toBackup(): BackupTransaction = BackupTransaction(
     transferPairId = transferPairId,
     sourceBatchId = sourceBatchId,
     dedupKey = dedupKey,
+    bookedAtEpochSecond = bookedAt?.toEpochSecond(ZoneOffset.UTC),
+    categoryManuallySet = categoryManuallySet,
+    needsWantsManuallySet = needsWantsManuallySet,
 )
 
 fun BackupTransaction.toDomain(): Transaction = Transaction(
@@ -110,4 +115,7 @@ fun BackupTransaction.toDomain(): Transaction = Transaction(
     transferPairId = transferPairId,
     sourceBatchId = sourceBatchId,
     dedupKey = dedupKey,
+    bookedAt = bookedAtEpochSecond?.let { LocalDateTime.ofEpochSecond(it, 0, ZoneOffset.UTC) },
+    categoryManuallySet = categoryManuallySet,
+    needsWantsManuallySet = needsWantsManuallySet,
 )

@@ -1,6 +1,7 @@
 package eu.budgetcompanion.app.domain.model
 
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /**
  * A single ledger entry. [amountCents] is signed minor units (cents): negative = money out,
@@ -21,6 +22,13 @@ data class Transaction(
     val sourceBatchId: Long? = null,
     /** Stable key used to detect duplicate imports of the same transaction. */
     val dedupKey: String,
+    /** Precise booking date-time, when the source format carries one (e.g. CAMT.053 DtTm). Null for
+     *  formats with day-only precision (essentially all CSV bank exports). */
+    val bookedAt: LocalDateTime? = null,
+    /** True once a user has explicitly chosen this transaction's category — automatic (re-)categorization must never override it. */
+    val categoryManuallySet: Boolean = false,
+    /** True once a user has explicitly chosen this transaction's needs/wants tag — automatic classification must never override it. */
+    val needsWantsManuallySet: Boolean = false,
 )
 
 enum class NeedsWants {

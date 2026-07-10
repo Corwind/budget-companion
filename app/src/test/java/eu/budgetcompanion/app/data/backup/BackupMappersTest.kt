@@ -11,6 +11,7 @@ import eu.budgetcompanion.app.domain.model.MatcherType
 import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
 import java.time.LocalDate
+import java.time.LocalDateTime
 import org.junit.Test
 
 class BackupMappersTest {
@@ -133,5 +134,74 @@ class BackupMappersTest {
         )
 
         assertThat(transaction.toBackup().toDomain()).isEqualTo(transaction)
+    }
+
+    @Test
+    fun `transaction round-trips a non-null bookedAt`() {
+        val transaction = Transaction(
+            id = 13,
+            accountId = 1,
+            date = LocalDate.of(2026, 3, 4),
+            bookedAt = LocalDateTime.of(2026, 3, 4, 9, 30, 15),
+            amountCents = -500,
+            rawDescription = "Card payment",
+            dedupKey = "dedup-3",
+        )
+
+        assertThat(transaction.toBackup().toDomain()).isEqualTo(transaction)
+    }
+
+    @Test
+    fun `transaction round-trips a null bookedAt`() {
+        val transaction = Transaction(
+            id = 14,
+            accountId = 1,
+            date = LocalDate.of(2026, 3, 4),
+            bookedAt = null,
+            amountCents = -500,
+            rawDescription = "Card payment",
+            dedupKey = "dedup-4",
+        )
+
+        assertThat(transaction.toBackup().toDomain()).isEqualTo(transaction)
+    }
+
+    @Test
+    fun `transaction round-trips categoryManuallySet and needsWantsManuallySet true`() {
+        val transaction = Transaction(
+            id = 15,
+            accountId = 1,
+            date = LocalDate.of(2026, 3, 4),
+            amountCents = -500,
+            rawDescription = "Card payment",
+            needsWantsTag = NeedsWants.WANTS,
+            dedupKey = "dedup-5",
+            categoryManuallySet = true,
+            needsWantsManuallySet = true,
+        )
+
+        val restored = transaction.toBackup().toDomain()
+        assertThat(restored).isEqualTo(transaction)
+        assertThat(restored.categoryManuallySet).isTrue()
+        assertThat(restored.needsWantsManuallySet).isTrue()
+    }
+
+    @Test
+    fun `transaction round-trips categoryManuallySet and needsWantsManuallySet false`() {
+        val transaction = Transaction(
+            id = 16,
+            accountId = 1,
+            date = LocalDate.of(2026, 3, 4),
+            amountCents = -500,
+            rawDescription = "Card payment",
+            dedupKey = "dedup-6",
+            categoryManuallySet = false,
+            needsWantsManuallySet = false,
+        )
+
+        val restored = transaction.toBackup().toDomain()
+        assertThat(restored).isEqualTo(transaction)
+        assertThat(restored.categoryManuallySet).isFalse()
+        assertThat(restored.needsWantsManuallySet).isFalse()
     }
 }

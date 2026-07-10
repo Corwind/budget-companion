@@ -50,20 +50,21 @@ interface TransactionDao {
     @Query("UPDATE transactions SET categoryId = :categoryId, normalizedMerchant = :normalizedMerchant WHERE id = :id")
     suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?)
 
-    @Query("SELECT * FROM transactions WHERE isTransfer = 0 ORDER BY dateEpochDay, id")
+    @Query("SELECT * FROM transactions WHERE isTransfer = 0 ORDER BY dateEpochDay DESC, id DESC")
     suspend fun getAllNonTransfer(): List<TransactionEntity>
 
-    @Query("SELECT * FROM transactions WHERE isTransfer = 0 ORDER BY dateEpochDay, id")
+    @Query("SELECT * FROM transactions WHERE isTransfer = 0 ORDER BY dateEpochDay DESC, id DESC")
     fun observeAllNonTransfer(): Flow<List<TransactionEntity>>
 
     @Query("UPDATE transactions SET isTransfer = 1, transferPairId = :pairId WHERE id = :id")
     suspend fun setTransfer(id: Long, pairId: Long)
 
-    @Query("UPDATE transactions SET categoryId = :categoryId WHERE id IN (:ids)")
+    /** Manual multi-select "apply category" UI action — always marks the assignment as user-chosen. */
+    @Query("UPDATE transactions SET categoryId = :categoryId, categoryManuallySet = 1 WHERE id IN (:ids)")
     suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?)
 
-    @Query("UPDATE transactions SET needsWantsTag = :tag WHERE id = :id")
-    suspend fun setNeedsWantsTag(id: Long, tag: String?)
+    @Query("UPDATE transactions SET needsWantsTag = :tag, needsWantsManuallySet = :manuallySet WHERE id = :id")
+    suspend fun setNeedsWantsTag(id: Long, tag: String?, manuallySet: Boolean)
 
     @Query("UPDATE transactions SET categoryId = NULL WHERE categoryId = :categoryId")
     suspend fun clearCategory(categoryId: Long)

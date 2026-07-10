@@ -74,47 +74,54 @@ class DefaultCamt053Parser : Camt053Parser {
             else -> error("missing or unknown CdtDbtInd: $indText")
         }
 
-        val date = extractDate(entry) ?: error("no parseable date")
+        val extracted = extractDate(entry) ?: error("no parseable date")
         val description = extractDescription(entry)
 
-        return ParsedTransaction(date, signedCents, description)
+        return ParsedTransaction(extracted.date, signedCents, description, bookedAt = extracted.bookedAt)
     }
 
-    private fun extractDate(entry: Element): LocalDate? {
+    /** [bookedAt] is non-null only when the source carried a real DtTm (date+time) element,
+     *  not merely a date-only Dt. */
+    private data class ExtractedDate(val date: LocalDate, val bookedAt: LocalDateTime?)
+
+    private fun extractDate(entry: Element): ExtractedDate? {
         val bookgDt = entry.firstChildByLocalName("BookgDt")
         val valDt = entry.firstChildByLocalName("ValDt")
         return dateFrom(bookgDt) ?: dateFrom(valDt)
     }
 
-    private fun dateFrom(container: Element?): LocalDate? {
+    private fun dateFrom(container: Element?): ExtractedDate? {
         if (container == null) return null
         container.firstChildByLocalName("Dt")?.textContent?.trim()?.takeIf { it.isNotEmpty() }
             ?.let { text ->
                 try {
-                    return LocalDate.parse(text)
+                    return ExtractedDate(LocalDate.parse(text), bookedAt = null)
                 } catch (e: DateTimeParseException) {
                     // fall through to DtTm
                 }
             }
         container.firstChildByLocalName("DtTm")?.textContent?.trim()?.takeIf { it.isNotEmpty() }
             ?.let { text ->
-                return parseDateTime(text)
+                val dateTime = parseDateTime(text)
+                if (dateTime != null) return ExtractedDate(dateTime.toLocalDate(), bookedAt = dateTime)
+                val fallbackDate = try {
+                    LocalDate.parse(text.substringBefore('T'))
+                } catch (e: DateTimeParseException) {
+                    null
+                }
+                return fallbackDate?.let { ExtractedDate(it, bookedAt = null) }
             }
         return null
     }
 
-    private fun parseDateTime(text: String): LocalDate? {
+    private fun parseDateTime(text: String): LocalDateTime? {
         return try {
-            OffsetDateTime.parse(text).toLocalDate()
+            OffsetDateTime.parse(text).toLocalDateTime()
         } catch (e: DateTimeParseException) {
             try {
-                LocalDateTime.parse(text).toLocalDate()
+                LocalDateTime.parse(text)
             } catch (e2: DateTimeParseException) {
-                try {
-                    LocalDate.parse(text.substringBefore('T'))
-                } catch (e3: DateTimeParseException) {
-                    null
-                }
+                null
             }
         }
     }

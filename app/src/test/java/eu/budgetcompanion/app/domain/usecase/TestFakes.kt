@@ -120,6 +120,7 @@ internal class FakeTransactionRepository(
     val linkedPairs = mutableListOf<Pair<Long, Long>>()
     val clearedCategoryIds = mutableListOf<Long>()
     val needsWantsTagUpdates = mutableListOf<Pair<Long, NeedsWants?>>()
+    val needsWantsManualFlags = mutableListOf<Boolean>()
 
     override suspend fun insertAll(transactions: List<Transaction>): List<Long> {
         inserted.addAll(transactions)
@@ -152,8 +153,9 @@ internal class FakeTransactionRepository(
 
     override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {}
 
-    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?, manuallySet: Boolean) {
         needsWantsTagUpdates.add(id to tag)
+        needsWantsManualFlags.add(manuallySet)
     }
 
     override suspend fun clearCategory(categoryId: Long) {

@@ -37,10 +37,19 @@ interface TransactionRepository {
     fun observeAllNonTransfer(): Flow<List<Transaction>>
     /** Marks two transactions as a linked transfer pair (isTransfer=true, transferPairId cross-set). */
     suspend fun linkTransfer(idA: Long, idB: Long)
-    /** Assigns [categoryId] (or clears it, when null) to every transaction in [ids]. */
+    /**
+     * Assigns [categoryId] (or clears it, when null) to every transaction in [ids]. This is the
+     * manual "apply category" UI action — it always marks the affected transactions'
+     * [Transaction.categoryManuallySet] as true. Automatic (rule/classifier) categorization must
+     * use [updateCategorization] instead, which never touches that flag.
+     */
     suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?)
-    /** Sets (or clears, when null) a transaction's independent needs/wants tag. */
-    suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?)
+    /**
+     * Sets (or clears, when null) a transaction's independent needs/wants tag. [manuallySet]
+     * records whether this is a user-driven choice ([Transaction.needsWantsManuallySet]): the
+     * manual UI action must pass true, automatic classification must pass false.
+     */
+    suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?, manuallySet: Boolean)
     /** Reassigns every transaction on [categoryId] to Uncategorized — used before deleting a category. */
     suspend fun clearCategory(categoryId: Long)
 }

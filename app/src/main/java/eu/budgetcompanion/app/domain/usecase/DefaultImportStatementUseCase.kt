@@ -83,6 +83,7 @@ class DefaultImportStatementUseCase(
                 categoryId = categoryId,
                 dedupKey = it.dedupKey,
                 sourceBatchId = batchId,
+                bookedAt = it.transaction.bookedAt,
             )
         }
         transactionRepository.insertAll(transactions)

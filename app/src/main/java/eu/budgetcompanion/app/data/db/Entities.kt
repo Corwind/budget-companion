@@ -48,6 +48,10 @@ data class TransactionEntity(
     val transferPairId: Long?,
     val sourceBatchId: Long?,
     val dedupKey: String,
+    /** Epoch-second representation of [eu.budgetcompanion.app.domain.model.Transaction.bookedAt], null when unknown. */
+    val bookedAtEpochSecond: Long? = null,
+    val categoryManuallySet: Boolean = false,
+    val needsWantsManuallySet: Boolean = false,
 )
 
 @Entity(tableName = "categories")
