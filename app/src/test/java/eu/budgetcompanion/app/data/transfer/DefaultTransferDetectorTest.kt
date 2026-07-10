@@ -97,10 +97,27 @@ class DefaultTransferDetectorTest {
     }
 
     @Test
-    fun `transaction with two candidate partners makes all related edges ambiguous`() {
+    fun `a strictly closer candidate auto-links, leaving the farther one unmatched rather than ambiguous`() {
         val b = tx(2, accountId = 20, date = LocalDate.of(2024, 1, 1), amountCents = 500)
         val a = tx(1, accountId = 10, date = LocalDate.of(2024, 1, 1), amountCents = -500)
         val c = tx(3, accountId = 30, date = LocalDate.of(2024, 1, 2), amountCents = -500)
+
+        val result = detector.detect(listOf(a, b, c), windowDays = 3)
+
+        // a is same-day with b (dayGap 0), strictly closer than c (dayGap 1) — a mutual, unambiguous
+        // best for b, so it auto-links. c's only candidate (b) is now taken, so c has nothing left to
+        // be ambiguous about; it simply isn't matched.
+        assertThat(result.autoLink).hasSize(1)
+        assertThat(result.autoLink[0].outgoing.id).isEqualTo(1L)
+        assertThat(result.autoLink[0].incoming.id).isEqualTo(2L)
+        assertThat(result.ambiguous).isEmpty()
+    }
+
+    @Test
+    fun `two equally-close candidates for the same hub both stay ambiguous rather than picking one arbitrarily`() {
+        val b = tx(2, accountId = 20, date = LocalDate.of(2024, 1, 1), amountCents = 500)
+        val a = tx(1, accountId = 10, date = LocalDate.of(2024, 1, 1), amountCents = -500)
+        val c = tx(3, accountId = 30, date = LocalDate.of(2024, 1, 1), amountCents = -500)
 
         val result = detector.detect(listOf(a, b, c), windowDays = 3)
 
@@ -108,6 +125,52 @@ class DefaultTransferDetectorTest {
         assertThat(result.ambiguous).hasSize(2)
         val pairs = result.ambiguous.map { it.outgoing.id to it.incoming.id }
         assertThat(pairs).containsExactly(1L to 2L, 3L to 2L)
+    }
+
+    @Test
+    fun `never crosses two same-amount transfer pairs even when a naive per-edge check would`() {
+        // Two genuine transfers between the same two accounts, same amount, close together in time.
+        // The TRUE pairing is (out1, in1) and (out2, in2) — both same-day, dayGap 0 for the correct
+        // pairs. A per-edge-only heuristic that only looks at whether an edge is "the" tight-time
+        // match for one side without checking the other side reciprocates could promote a crossed
+        // pair; the mutual-nearest-neighbor rule must not, since crossing can never be each side's
+        // uniquely-reciprocated best when all four candidates tie on dayGap and none carry a
+        // bookedAt (i.e. there is no signal to prefer one pairing over the other) — this must stay
+        // ambiguous rather than silently guessing.
+        val out1 = tx(1, accountId = 10, date = LocalDate.of(2024, 1, 1), amountCents = -500)
+        val out2 = tx(2, accountId = 10, date = LocalDate.of(2024, 1, 1), amountCents = -500)
+        val in1 = tx(3, accountId = 20, date = LocalDate.of(2024, 1, 1), amountCents = 500)
+        val in2 = tx(4, accountId = 20, date = LocalDate.of(2024, 1, 1), amountCents = 500)
+
+        val result = detector.detect(listOf(out1, out2, in1, in2), windowDays = 3)
+
+        assertThat(result.autoLink).isEmpty()
+        val pairs = result.ambiguous.map { it.outgoing.id to it.incoming.id }.toSet()
+        assertThat(pairs).containsExactly(1L to 3L, 1L to 4L, 2L to 3L, 2L to 4L)
+    }
+
+    @Test
+    fun `resolves a three-way tie once one candidate is claimed by a closer match elsewhere`() {
+        // hub2 has an unambiguous, strictly-closer match to near2 (tight time), which frees near2 up
+        // and leaves hub1 with a now-unique remaining candidate (far) that was previously tied with
+        // near2 for hub1 as well — this must resolve in a later pass, not just the first one.
+        val hub1 = tx(1, accountId = 10, date = LocalDate.of(2024, 1, 1), amountCents = 500)
+        val near2 = tx(
+            2, accountId = 20, date = LocalDate.of(2024, 1, 1), amountCents = -500,
+            bookedAt = LocalDateTime.of(2024, 1, 1, 9, 0, 0),
+        )
+        val hub2 = tx(
+            3, accountId = 30, date = LocalDate.of(2024, 1, 1), amountCents = 500,
+            bookedAt = LocalDateTime.of(2024, 1, 1, 9, 0, 5),
+        )
+        val far = tx(4, accountId = 40, date = LocalDate.of(2024, 1, 1), amountCents = -500)
+
+        val result = detector.detect(listOf(hub1, near2, hub2, far), windowDays = 3)
+
+        assertThat(result.autoLink).hasSize(2)
+        val pairs = result.autoLink.map { it.outgoing.id to it.incoming.id }.toSet()
+        assertThat(pairs).containsExactly(2L to 3L, 4L to 1L)
+        assertThat(result.ambiguous).isEmpty()
     }
 
     @Test
@@ -152,7 +215,7 @@ class DefaultTransferDetectorTest {
     }
 
     @Test
-    fun `ambiguous candidates sorted by dayGap ascending`() {
+    fun `uniquely-closest candidate auto-links to the hub, leaving farther candidates unmatched`() {
         val hub = tx(1, accountId = 10, date = LocalDate.of(2024, 1, 1), amountCents = 500)
         val far = tx(2, accountId = 20, date = LocalDate.of(2024, 1, 4), amountCents = -500)
         val near = tx(3, accountId = 30, date = LocalDate.of(2024, 1, 2), amountCents = -500)
@@ -160,9 +223,31 @@ class DefaultTransferDetectorTest {
 
         val result = detector.detect(listOf(hub, far, near, mid), windowDays = 5)
 
+        // near (dayGap 1) is strictly closer than mid (dayGap 2) and far (dayGap 3), so it's the
+        // hub's unique best and auto-links; mid and far lose their only candidate (the hub) and are
+        // left unmatched rather than piling into an ambiguous list.
+        assertThat(result.autoLink).hasSize(1)
+        assertThat(result.autoLink[0].outgoing.id).isEqualTo(3L)
+        assertThat(result.autoLink[0].incoming.id).isEqualTo(1L)
+        assertThat(result.ambiguous).isEmpty()
+    }
+
+    @Test
+    fun `ambiguous candidates sorted by dayGap ascending when genuinely tied`() {
+        val hub = tx(1, accountId = 10, date = LocalDate.of(2024, 1, 1), amountCents = 500)
+        val other = tx(2, accountId = 20, date = LocalDate.of(2024, 1, 1), amountCents = 500)
+        val far = tx(3, accountId = 30, date = LocalDate.of(2024, 1, 4), amountCents = -500)
+        val near = tx(4, accountId = 40, date = LocalDate.of(2024, 1, 2), amountCents = -500)
+        val mid = tx(5, accountId = 50, date = LocalDate.of(2024, 1, 3), amountCents = -500)
+
+        // A second same-amount hub (other) ties every one of far/near/mid's day-gap comparisons
+        // against it too (dayGap to `other` is one day larger for each, since other is untimed and
+        // shares no closer option), so nothing has a *unique* best and the whole group stays
+        // ambiguous, sorted by dayGap.
+        val result = detector.detect(listOf(hub, other, far, near, mid), windowDays = 5)
+
         assertThat(result.autoLink).isEmpty()
-        assertThat(result.ambiguous.map { it.dayGap }).isEqualTo(listOf(1, 2, 3))
-        assertThat(result.ambiguous.map { it.outgoing.id }).isEqualTo(listOf(3L, 4L, 2L))
+        assertThat(result.ambiguous.map { it.dayGap }).isEqualTo(listOf(1, 1, 2, 2, 3, 3))
     }
 
     @Test
@@ -217,12 +302,12 @@ class DefaultTransferDetectorTest {
 
         val result = detector.detect(listOf(a, b, c), windowDays = 3)
 
+        // a's tight time match to b is a's and b's mutual, unique best, so it auto-links. c's only
+        // candidate (b) is now taken, leaving c with nothing left to be ambiguous about.
         assertThat(result.autoLink).hasSize(1)
         assertThat(result.autoLink[0].outgoing.id).isEqualTo(1L)
         assertThat(result.autoLink[0].incoming.id).isEqualTo(2L)
-        assertThat(result.ambiguous).hasSize(1)
-        assertThat(result.ambiguous[0].outgoing.id).isEqualTo(3L)
-        assertThat(result.ambiguous[0].incoming.id).isEqualTo(2L)
+        assertThat(result.ambiguous).isEmpty()
     }
 
     @Test
@@ -245,8 +330,9 @@ class DefaultTransferDetectorTest {
         assertThat(result.autoLink).hasSize(1)
         assertThat(result.autoLink[0].outgoing.id).isEqualTo(1L)
         assertThat(result.autoLink[0].incoming.id).isEqualTo(2L)
-        assertThat(result.ambiguous).hasSize(1)
-        assertThat(result.ambiguous[0].outgoing.id).isEqualTo(3L)
+        // distinctAmountNoise's only candidate (a) is now taken by the tight time match; nothing left
+        // to be ambiguous about.
+        assertThat(result.ambiguous).isEmpty()
     }
 
     @Test
@@ -292,9 +378,9 @@ class DefaultTransferDetectorTest {
         assertThat(result.autoLink).hasSize(1)
         assertThat(result.autoLink[0].outgoing.id).isEqualTo(2L)
         assertThat(result.autoLink[0].incoming.id).isEqualTo(1L)
-        assertThat(result.ambiguous).hasSize(2)
-        val pairs = result.ambiguous.map { it.outgoing.id to it.incoming.id }
-        assertThat(pairs).containsExactly(3L to 1L, 4L to 1L)
+        // distantInTime and noTimestamp's only candidate (hub) is now taken by the tight time match;
+        // nothing left to be ambiguous about.
+        assertThat(result.ambiguous).isEmpty()
     }
 
     @Test

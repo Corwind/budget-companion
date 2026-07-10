@@ -12,8 +12,19 @@ import java.time.temporal.ChronoUnit
  * [tightTimeTolerance] is the max absolute gap between two [Transaction.bookedAt] timestamps for a
  * same-amount candidate pair to be considered an instant-SEPA-style match (default 20s, matching
  * typical SEPA Instant settlement). It only applies when BOTH sides carry a real [Transaction.bookedAt]
- * (today only CAMT.053 XML imports do) and can promote a pair out of "ambiguous" into "auto-link" on
- * top of — never instead of — the existing day-window/exact-amount uniqueness rule.
+ * (today only CAMT.053 XML imports do).
+ *
+ * Matching is a mutual-nearest-neighbor process rather than independent per-edge checks: a candidate
+ * pair only auto-links when it is simultaneously the *closest* (tightest time match, then smallest
+ * [Edge.dayGap]) remaining option for BOTH its outgoing and incoming side, with no tie. This is what
+ * prevents two genuinely-crossed pairs (e.g. two same-amount transfers between the same accounts,
+ * where checking each edge in isolation could promote outgoing-1 with incoming-2 and outgoing-2 with
+ * incoming-1) from ever being linked inconsistently: a crossed pair can never be each side's *mutual*
+ * best. Resolving a pair can also free up a previously-tied neighbor to resolve in a later pass (e.g.
+ * a three-way tie where one candidate is removed by an unrelated match elsewhere), so passes repeat
+ * until no more progress is made. Whatever is left — genuine ties, or a lone candidate whose only
+ * partner was already claimed by a closer match — is surfaced as [TransferDetectionResult.ambiguous]
+ * for manual confirmation, or simply left unmatched if nothing remains to compare it against.
  */
 class DefaultTransferDetector(
     private val tightTimeTolerance: Duration = DEFAULT_TIGHT_TIME_TOLERANCE,
@@ -21,12 +32,19 @@ class DefaultTransferDetector(
 
     // Endpoints reference candidates by list index (not Transaction.id) so degree counting is
     // correct even for unpersisted rows that share the default id.
-    private data class Edge(val outIdx: Int, val inIdx: Int, val dayGap: Int, val tightTimeMatch: Boolean)
+    private data class Edge(val outIdx: Int, val inIdx: Int, val dayGap: Int, val tightTimeMatch: Boolean) {
+        /**
+         * Lower is better: a tight time match beats any day-only match; ties broken by day gap.
+         * Encoded as a single comparable Int (tier * 100_000 + dayGap) rather than a Pair, which
+         * isn't Comparable.
+         */
+        val rankKey: Int get() = (if (tightTimeMatch) 0 else 1) * 100_000 + dayGap
+    }
 
     override fun detect(transactions: List<Transaction>, windowDays: Int): TransferDetectionResult {
         val candidates = transactions.filter { !it.isTransfer && it.amountCents != 0L }
 
-        val edges = mutableListOf<Edge>()
+        var remaining = mutableListOf<Edge>()
         for (i in candidates.indices) {
             for (j in i + 1 until candidates.size) {
                 val a = candidates[i]
@@ -37,46 +55,44 @@ class DefaultTransferDetector(
                 if (dayGap > windowDays) continue
                 val tightTimeMatch = isTightTimeMatch(a, b)
                 val (outIdx, inIdx) = if (a.amountCents < 0) i to j else j to i
-                edges += Edge(outIdx, inIdx, dayGap, tightTimeMatch)
+                remaining += Edge(outIdx, inIdx, dayGap, tightTimeMatch)
             }
-        }
-
-        // Day-based degree: how many candidate edges (within the day window) touch each endpoint —
-        // unchanged from the original heuristic.
-        val degree = mutableMapOf<Int, Int>()
-        for (edge in edges) {
-            degree[edge.outIdx] = (degree[edge.outIdx] ?: 0) + 1
-            degree[edge.inIdx] = (degree[edge.inIdx] ?: 0) + 1
-        }
-
-        // Time-based degree: how many *tight* time-matched edges touch each endpoint. A pair is
-        // uniquely resolved by time only if this is exactly 1 on both sides — i.e. no other
-        // same-amount candidate for either side is ALSO within the tight tolerance.
-        val tightDegree = mutableMapOf<Int, Int>()
-        for (edge in edges) {
-            if (!edge.tightTimeMatch) continue
-            tightDegree[edge.outIdx] = (tightDegree[edge.outIdx] ?: 0) + 1
-            tightDegree[edge.inIdx] = (tightDegree[edge.inIdx] ?: 0) + 1
         }
 
         val autoLink = mutableListOf<TransferPair>()
-        val ambiguous = mutableListOf<TransferCandidate>()
-        for (edge in edges) {
-            val outgoing = candidates[edge.outIdx]
-            val incoming = candidates[edge.inIdx]
-            val uniqueByDay = degree[edge.outIdx] == 1 && degree[edge.inIdx] == 1
-            val uniqueByTightTime = edge.tightTimeMatch &&
-                tightDegree[edge.outIdx] == 1 &&
-                tightDegree[edge.inIdx] == 1
-            if (uniqueByDay || uniqueByTightTime) {
-                autoLink += TransferPair(outgoing, incoming)
-            } else {
-                ambiguous += TransferCandidate(outgoing, incoming, edge.dayGap)
+
+        while (true) {
+            val bestByOut = remaining.groupBy { it.outIdx }.mapValues { (_, edges) -> edges.minBy { it.rankKey } }
+            val bestByIn = remaining.groupBy { it.inIdx }.mapValues { (_, edges) -> edges.minBy { it.rankKey } }
+
+            fun isUniqueBest(edges: List<Edge>, best: Edge): Boolean =
+                edges.count { it.rankKey == best.rankKey } == 1
+
+            val outGroups = remaining.groupBy { it.outIdx }
+            val inGroups = remaining.groupBy { it.inIdx }
+
+            val mutualBest = remaining.filter { edge ->
+                val outBest = bestByOut[edge.outIdx]!!
+                val inBest = bestByIn[edge.inIdx]!!
+                edge.rankKey == outBest.rankKey &&
+                    edge.rankKey == inBest.rankKey &&
+                    isUniqueBest(outGroups[edge.outIdx]!!, outBest) &&
+                    isUniqueBest(inGroups[edge.inIdx]!!, inBest)
             }
+
+            if (mutualBest.isEmpty()) break
+
+            val resolvedOut = mutualBest.map { it.outIdx }.toSet()
+            val resolvedIn = mutualBest.map { it.inIdx }.toSet()
+            mutualBest.forEach { edge -> autoLink += TransferPair(candidates[edge.outIdx], candidates[edge.inIdx]) }
+            remaining = remaining.filterNot { it.outIdx in resolvedOut || it.inIdx in resolvedIn }.toMutableList()
         }
 
-        val sortedAmbiguous = ambiguous.sortedBy { it.dayGap }
-        return TransferDetectionResult(autoLink, sortedAmbiguous)
+        val ambiguous = remaining
+            .map { edge -> TransferCandidate(candidates[edge.outIdx], candidates[edge.inIdx], edge.dayGap) }
+            .sortedBy { it.dayGap }
+
+        return TransferDetectionResult(autoLink, ambiguous)
     }
 
     /** True when both sides carry a [Transaction.bookedAt] and their gap is within tolerance (inclusive). */
