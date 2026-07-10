@@ -82,11 +82,11 @@ class FakeTransactionRepository(private val recorder: CallRecorder? = null) : Tr
     }
 
     override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {
-        ids.forEach { id -> store[id]?.let { store[id] = it.copy(categoryId = categoryId) } }
+        ids.forEach { id -> store[id]?.let { store[id] = it.copy(categoryId = categoryId, categoryManuallySet = true) } }
     }
 
-    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {
-        store[id]?.let { store[id] = it.copy(needsWantsTag = tag) }
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?, manuallySet: Boolean) {
+        store[id]?.let { store[id] = it.copy(needsWantsTag = tag, needsWantsManuallySet = manuallySet) }
     }
 
     override suspend fun clearCategory(categoryId: Long) {

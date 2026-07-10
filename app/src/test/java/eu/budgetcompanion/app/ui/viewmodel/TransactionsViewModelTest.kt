@@ -60,11 +60,11 @@ private class FakeTransactionRepository : TransactionRepository {
     override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {
         bulkCategorizeCalls.add(ids to categoryId)
         val idSet = ids.toSet()
-        allNonTransfer = allNonTransfer.map { if (it.id in idSet) it.copy(categoryId = categoryId) else it }
+        allNonTransfer = allNonTransfer.map { if (it.id in idSet) it.copy(categoryId = categoryId, categoryManuallySet = true) else it }
     }
-    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?, manuallySet: Boolean) {
         needsWantsTagCalls.add(id to tag)
-        allNonTransfer = allNonTransfer.map { if (it.id == id) it.copy(needsWantsTag = tag) else it }
+        allNonTransfer = allNonTransfer.map { if (it.id == id) it.copy(needsWantsTag = tag, needsWantsManuallySet = manuallySet) else it }
     }
     override suspend fun clearCategory(categoryId: Long) {}
 }

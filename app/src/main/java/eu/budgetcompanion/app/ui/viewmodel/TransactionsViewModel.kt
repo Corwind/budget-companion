@@ -134,7 +134,7 @@ class TransactionsViewModel(
         val ids = _uiState.value.selectedIds.toList()
         if (ids.isEmpty()) return
         viewModelScope.launch {
-            ids.forEach { transactionRepository.setNeedsWantsTag(it, tag) }
+            ids.forEach { transactionRepository.setNeedsWantsTag(it, tag, manuallySet = true) }
             clearSelection()
         }
     }
