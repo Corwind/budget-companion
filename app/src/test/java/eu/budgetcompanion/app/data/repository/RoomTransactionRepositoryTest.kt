@@ -287,7 +287,7 @@ class RoomTransactionRepositoryTest {
     }
 
     @Test
-    fun findSimilarTransactionIds_matchesSameAmountAndEitherMerchantOrAccount() = runTest {
+    fun findSimilarTransactionIds_matchesSameAmountAndSimilarMerchant() = runTest {
         val otherAccountId = RoomAccountRepository(db.accountDao())
             .upsert(Account(name = "Savings", type = AccountType.SAVINGS))
 
@@ -309,13 +309,38 @@ class RoomTransactionRepositoryTest {
                 row(accountId, -500, null, "sameAmountSameAccountNoMerchant"),
             ),
         )
-        val (refId, matchByMerchant, matchByAccount, noMatchAmount, matchByAccountNullMerchant) = ids
+        val (refId, matchByMerchant, noMatchDifferentMerchantSameAccount, noMatchAmount, noMatchNullMerchantSameAccount) = ids
 
         val similar = repository.findSimilarTransactionIds(listOf(refId))
 
-        assertThat(similar.toSet()).containsExactly(matchByMerchant, matchByAccount, matchByAccountNullMerchant)
+        assertThat(similar.toSet()).containsExactly(matchByMerchant)
         assertThat(similar).doesNotContain(refId)
         assertThat(similar).doesNotContain(noMatchAmount)
+        assertThat(similar).doesNotContain(noMatchDifferentMerchantSameAccount)
+        assertThat(similar).doesNotContain(noMatchNullMerchantSameAccount)
+    }
+
+    @Test
+    fun findSimilarTransactionIds_sameAccountDifferentMerchantAndDescription_isNotMatched() = runTest {
+        fun row(amountCents: Long, description: String, dedupKey: String) = Transaction(
+            accountId = accountId,
+            date = LocalDate.of(2026, 2, 15),
+            amountCents = amountCents,
+            rawDescription = description,
+            dedupKey = dedupKey,
+        )
+
+        val ids = repository.insertAll(
+            listOf(
+                row(-500, "Rent payment", "ref"),
+                row(-500, "Grocery store", "sameAccountSameAmountDifferentEverything"),
+            ),
+        )
+        val (refId, _) = ids
+
+        val similar = repository.findSimilarTransactionIds(listOf(refId))
+
+        assertThat(similar).isEmpty()
     }
 
     @Test

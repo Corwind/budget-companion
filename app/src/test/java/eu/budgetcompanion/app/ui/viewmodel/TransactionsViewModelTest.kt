@@ -14,6 +14,7 @@ import eu.budgetcompanion.app.domain.repository.CategoryRepository
 import eu.budgetcompanion.app.domain.repository.TransactionRepository
 import eu.budgetcompanion.app.domain.usecase.CategorizeTransactionsUseCase
 import eu.budgetcompanion.app.domain.usecase.DetectTransfersUseCase
+import eu.budgetcompanion.app.domain.usecase.computeSimilarTransactionIds
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,22 +77,8 @@ private class FakeTransactionRepository : TransactionRepository {
         allNonTransfer = allNonTransfer.map { if (it.id == id) it.copy(needsWantsTag = tag, needsWantsManuallySet = manuallySet) else it }
     }
     override suspend fun clearCategory(categoryId: Long) {}
-    override suspend fun findSimilarTransactionIds(referenceIds: List<Long>): List<Long> {
-        val referenceIdSet = referenceIds.toSet()
-        val refs = allNonTransfer.filter { it.id in referenceIdSet }
-        return allNonTransfer
-            .filter { tx ->
-                tx.id !in referenceIdSet &&
-                    refs.any { ref ->
-                        tx.amountCents == ref.amountCents &&
-                            (
-                                (ref.normalizedMerchant != null && tx.normalizedMerchant == ref.normalizedMerchant) ||
-                                    tx.accountId == ref.accountId
-                                )
-                    }
-            }
-            .map { it.id }
-    }
+    override suspend fun findSimilarTransactionIds(referenceIds: List<Long>): List<Long> =
+        computeSimilarTransactionIds(allNonTransfer, referenceIds)
 }
 
 private class FakeCategoryRepository(
@@ -428,10 +415,11 @@ class TransactionsViewModelTest {
         viewModel.applyCategoryToSelected(1L, includeSimilar = true)
         advanceUntilIdle()
 
-        // id 2: same amount + same merchant (different account) -> similar. id 3: same amount +
-        // same account (different merchant) -> similar. id 4: same merchant but different amount -> not similar.
+        // id 2: same amount + same merchant (different account) -> similar. id 3: same amount but
+        // different merchant (same account) -> no longer similar. id 4: same merchant but different
+        // amount -> not similar.
         val call = repository.bulkCategorizeCalls.single()
-        assertThat(call.first.toSet()).containsExactly(1L, 2L, 3L)
+        assertThat(call.first.toSet()).containsExactly(1L, 2L)
         assertThat(call.second).isEqualTo(1L)
         assertThat(viewModel.uiState.value.selectionMode).isFalse()
     }

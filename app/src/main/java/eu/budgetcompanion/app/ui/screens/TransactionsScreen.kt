@@ -3,29 +3,30 @@ package eu.budgetcompanion.app.ui.screens
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.ui.components.FilterButton
 import eu.budgetcompanion.app.ui.format.formatCents
@@ -55,10 +57,8 @@ private const val NOT_TAGGED_OPTION = "Not tagged"
 @Composable
 fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
-    var categoryMenuExpanded by remember { mutableStateOf(false) }
-    var needsWantsMenuExpanded by remember { mutableStateOf(false) }
     var detailItem by remember { mutableStateOf<TransactionWithCategory?>(null) }
-    var includeSimilar by remember { mutableStateOf(false) }
+    var showCategorizationDialog by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.padding(16.dp)) {
         FilterButton(
@@ -95,93 +95,30 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
                             Text("Cancel")
                         }
                     }
-                    Row(
+                    Button(
+                        onClick = { showCategorizationDialog = true },
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ExposedDropdownMenuBox(
-                            expanded = categoryMenuExpanded,
-                            onExpandedChange = { categoryMenuExpanded = it },
-                        ) {
-                            OutlinedTextField(
-                                value = "Categorize as…",
-                                onValueChange = {},
-                                readOnly = true,
-                                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                            )
-                            ExposedDropdownMenu(
-                                expanded = categoryMenuExpanded,
-                                onDismissRequest = { categoryMenuExpanded = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(UNCATEGORIZED_OPTION) },
-                                    onClick = {
-                                        viewModel.applyCategoryToSelected(null, includeSimilar)
-                                        categoryMenuExpanded = false
-                                    },
-                                )
-                                state.categories.forEach { category ->
-                                    DropdownMenuItem(
-                                        text = { Text(category.name) },
-                                        onClick = {
-                                            viewModel.applyCategoryToSelected(category.id, includeSimilar)
-                                            categoryMenuExpanded = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                        ExposedDropdownMenuBox(
-                            expanded = needsWantsMenuExpanded,
-                            onExpandedChange = { needsWantsMenuExpanded = it },
-                        ) {
-                            OutlinedTextField(
-                                value = "Tag as…",
-                                onValueChange = {},
-                                readOnly = true,
-                                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                            )
-                            ExposedDropdownMenu(
-                                expanded = needsWantsMenuExpanded,
-                                onDismissRequest = { needsWantsMenuExpanded = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(NOT_TAGGED_OPTION) },
-                                    onClick = {
-                                        viewModel.applyNeedsWantsToSelected(null)
-                                        needsWantsMenuExpanded = false
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Needs") },
-                                    onClick = {
-                                        viewModel.applyNeedsWantsToSelected(NeedsWants.NEEDS)
-                                        needsWantsMenuExpanded = false
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Wants") },
-                                    onClick = {
-                                        viewModel.applyNeedsWantsToSelected(NeedsWants.WANTS)
-                                        needsWantsMenuExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(checked = includeSimilar, onCheckedChange = { includeSimilar = it })
-                        Text(
-                            "Also apply to similar transactions (same amount, merchant/account)",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                        Text("Categorize selected")
                     }
                 }
             }
+        }
+
+        if (showCategorizationDialog) {
+            CategorizationDialog(
+                categories = state.categories,
+                onDismiss = { showCategorizationDialog = false },
+                onConfirm = { categoryId, categoryChanged, tag, tagChanged, includeSimilar ->
+                    if (categoryChanged) {
+                        viewModel.applyCategoryToSelected(categoryId, includeSimilar)
+                    }
+                    if (tagChanged) {
+                        viewModel.applyNeedsWantsToSelected(tag)
+                    }
+                    showCategorizationDialog = false
+                },
+            )
         }
 
         if (state.transactions.isEmpty()) {
@@ -208,6 +145,136 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
             viewModel = viewModel,
             onDismiss = { detailItem = null },
         )
+    }
+}
+
+@Composable
+private fun CategorizationDialog(
+    categories: List<Category>,
+    onDismiss: () -> Unit,
+    onConfirm: (categoryId: Long?, categoryChanged: Boolean, tag: NeedsWants?, tagChanged: Boolean, includeSimilar: Boolean) -> Unit,
+) {
+    var categoryChanged by remember { mutableStateOf(false) }
+    var pendingCategoryId by remember { mutableStateOf<Long?>(null) }
+    var tagChanged by remember { mutableStateOf(false) }
+    var pendingTag by remember { mutableStateOf<NeedsWants?>(null) }
+    var includeSimilar by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Categorize selected") },
+        text = {
+            Column {
+                Text("Category", style = MaterialTheme.typography.titleSmall)
+                Column(modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                    CategorizationOptionRow(
+                        label = UNCATEGORIZED_OPTION,
+                        selected = categoryChanged && pendingCategoryId == null,
+                        onClick = {
+                            categoryChanged = true
+                            pendingCategoryId = null
+                        },
+                    )
+                    categories.forEach { category ->
+                        CategorizationOptionRow(
+                            label = category.name,
+                            selected = categoryChanged && pendingCategoryId == category.id,
+                            onClick = {
+                                categoryChanged = true
+                                pendingCategoryId = category.id
+                            },
+                        )
+                    }
+                }
+
+                Text(
+                    "Needs / Wants",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Column {
+                    CategorizationOptionRow(
+                        label = NOT_TAGGED_OPTION,
+                        selected = tagChanged && pendingTag == null,
+                        onClick = {
+                            tagChanged = true
+                            pendingTag = null
+                        },
+                    )
+                    CategorizationOptionRow(
+                        label = "Needs",
+                        selected = tagChanged && pendingTag == NeedsWants.NEEDS,
+                        onClick = {
+                            tagChanged = true
+                            pendingTag = NeedsWants.NEEDS
+                        },
+                    )
+                    CategorizationOptionRow(
+                        label = "Wants",
+                        selected = tagChanged && pendingTag == NeedsWants.WANTS,
+                        onClick = {
+                            tagChanged = true
+                            pendingTag = NeedsWants.WANTS
+                        },
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = includeSimilar, onCheckedChange = { includeSimilar = it })
+                    Text(
+                        "Also apply to similar transactions (same amount, merchant)",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(pendingCategoryId, categoryChanged, pendingTag, tagChanged, includeSimilar)
+                },
+            ) {
+                Text("OK")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+private fun CategorizationOptionRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+        ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = selected, onClick = onClick)
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
