@@ -66,6 +66,8 @@ class FakeTransactionRepository(private val recorder: CallRecorder? = null) : Tr
 
     override suspend fun getAllCategorized(): List<Transaction> = store.values.filter { it.categoryId != null }
 
+    override suspend fun getAllNeedsWantsTagged(): List<Transaction> = store.values.filter { it.needsWantsTag != null }
+
     override suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?) {
         store[id]?.let { store[id] = it.copy(categoryId = categoryId, normalizedMerchant = normalizedMerchant) }
     }

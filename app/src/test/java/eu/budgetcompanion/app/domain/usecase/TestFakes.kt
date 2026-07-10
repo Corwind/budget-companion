@@ -2,6 +2,7 @@ package eu.budgetcompanion.app.domain.usecase
 
 import eu.budgetcompanion.app.domain.categorize.CategoryRuleEngine
 import eu.budgetcompanion.app.domain.categorize.MerchantNormalizer
+import eu.budgetcompanion.app.domain.classify.NeedsWantsClassifier
 import eu.budgetcompanion.app.domain.classify.TransactionClassifier
 import eu.budgetcompanion.app.domain.dedup.Deduplicator
 import eu.budgetcompanion.app.domain.dedup.KeyedTransaction
@@ -112,11 +113,13 @@ internal class FakeTransactionRepository(
     private val existingKeys: Set<String> = emptySet(),
     var nonTransfer: List<Transaction> = emptyList(),
     var categorized: List<Transaction> = emptyList(),
+    var needsWantsTagged: List<Transaction> = emptyList(),
 ) : TransactionRepository {
     val inserted = mutableListOf<Transaction>()
     val updates = mutableListOf<Triple<Long, Long?, String?>>()
     val linkedPairs = mutableListOf<Pair<Long, Long>>()
     val clearedCategoryIds = mutableListOf<Long>()
+    val needsWantsTagUpdates = mutableListOf<Pair<Long, NeedsWants?>>()
 
     override suspend fun insertAll(transactions: List<Transaction>): List<Long> {
         inserted.addAll(transactions)
@@ -133,6 +136,8 @@ internal class FakeTransactionRepository(
 
     override suspend fun getAllCategorized(): List<Transaction> = categorized
 
+    override suspend fun getAllNeedsWantsTagged(): List<Transaction> = needsWantsTagged
+
     override suspend fun updateCategorization(id: Long, categoryId: Long?, normalizedMerchant: String?) {
         updates.add(Triple(id, categoryId, normalizedMerchant))
     }
@@ -147,7 +152,9 @@ internal class FakeTransactionRepository(
 
     override suspend fun bulkSetCategory(ids: List<Long>, categoryId: Long?) {}
 
-    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {}
+    override suspend fun setNeedsWantsTag(id: Long, tag: NeedsWants?) {
+        needsWantsTagUpdates.add(id to tag)
+    }
 
     override suspend fun clearCategory(categoryId: Long) {
         clearedCategoryIds.add(categoryId)
@@ -164,6 +171,18 @@ internal class FakeTransactionClassifier(
     }
 
     override fun predict(description: String, merchant: String?): Long? = predictions[description]
+}
+
+internal class FakeNeedsWantsClassifier(
+    private val predictions: Map<String, NeedsWants> = emptyMap(),
+) : NeedsWantsClassifier {
+    val trainCalls = mutableListOf<List<Transaction>>()
+
+    override suspend fun train(labeled: List<Transaction>) {
+        trainCalls.add(labeled)
+    }
+
+    override fun predict(description: String, merchant: String?): NeedsWants? = predictions[description]
 }
 
 internal class FakeImportBatchRepository(
