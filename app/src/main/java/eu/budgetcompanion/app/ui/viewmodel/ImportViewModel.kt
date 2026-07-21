@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import eu.budgetcompanion.app.domain.model.Account
 import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.BankProfile
+import eu.budgetcompanion.app.domain.model.displayBankName
 import eu.budgetcompanion.app.domain.parser.StatementFormat
 import eu.budgetcompanion.app.domain.parser.StatementFormatDetector
 import eu.budgetcompanion.app.domain.repository.AccountRepository
@@ -79,13 +80,21 @@ class ImportViewModel(
             val accounts = accountRepository.getAll()
             val detected = when (val fmt = detector.detect(bytes)) {
                 is StatementFormat.Csv -> {
-                    val candidates = accounts.filter { it.bankProfileId == fmt.profile.id }
+                    // Match by display identity, not raw profile id: an account created against one
+                    // of a bank's layout variants (e.g. Revolut's flat export) must still be
+                    // recognized as a candidate when a file in another variant of the same bank
+                    // (e.g. Revolut's consolidated export) is detected.
+                    val profileById = _uiState.value.bankProfiles.associateBy { it.id }
+                    val candidates = accounts.filter { acc ->
+                        val accProfile = acc.bankProfileId?.let { profileById[it] }
+                        accProfile != null && accProfile.displayBankName() == fmt.profile.displayBankName()
+                    }
                     val byNumber = fmt.accountNumber?.let { n -> candidates.firstOrNull { it.accountNumber == n } }
                     val resolved = byNumber ?: candidates.singleOrNull()
                     DetectedImport(
                         fileName = fileName,
                         bytes = bytes,
-                        bankLabel = fmt.profile.bankName,
+                        bankLabel = fmt.profile.displayBankName(),
                         isCamt = false,
                         isRecognized = true,
                         profile = fmt.profile,

@@ -8,12 +8,15 @@ import eu.budgetcompanion.app.domain.model.AccountType
 import eu.budgetcompanion.app.domain.model.Category
 import eu.budgetcompanion.app.domain.model.NeedsWants
 import eu.budgetcompanion.app.domain.model.Transaction
+import eu.budgetcompanion.app.domain.model.TransferCandidate
 import eu.budgetcompanion.app.domain.model.TransferDetectionResult
 import eu.budgetcompanion.app.domain.repository.AccountRepository
 import eu.budgetcompanion.app.domain.repository.CategoryRepository
 import eu.budgetcompanion.app.domain.repository.TransactionRepository
 import eu.budgetcompanion.app.domain.usecase.CategorizeTransactionsUseCase
+import eu.budgetcompanion.app.domain.usecase.ConfirmTransferUseCase
 import eu.budgetcompanion.app.domain.usecase.DetectTransfersUseCase
+import eu.budgetcompanion.app.domain.usecase.computeSimilarTransactionIds
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,22 +79,8 @@ private class FakeTransactionRepository : TransactionRepository {
         allNonTransfer = allNonTransfer.map { if (it.id == id) it.copy(needsWantsTag = tag, needsWantsManuallySet = manuallySet) else it }
     }
     override suspend fun clearCategory(categoryId: Long) {}
-    override suspend fun findSimilarTransactionIds(referenceIds: List<Long>): List<Long> {
-        val referenceIdSet = referenceIds.toSet()
-        val refs = allNonTransfer.filter { it.id in referenceIdSet }
-        return allNonTransfer
-            .filter { tx ->
-                tx.id !in referenceIdSet &&
-                    refs.any { ref ->
-                        tx.amountCents == ref.amountCents &&
-                            (
-                                (ref.normalizedMerchant != null && tx.normalizedMerchant == ref.normalizedMerchant) ||
-                                    tx.accountId == ref.accountId
-                                )
-                    }
-            }
-            .map { it.id }
-    }
+    override suspend fun findSimilarTransactionIds(referenceIds: List<Long>): List<Long> =
+        computeSimilarTransactionIds(allNonTransfer, referenceIds)
 }
 
 private class FakeCategoryRepository(
@@ -125,6 +114,14 @@ private class FakeDetectTransfersUseCase : DetectTransfersUseCase {
     }
 }
 
+private class FakeConfirmTransferUseCase : ConfirmTransferUseCase {
+    val calls = mutableListOf<Pair<Long, Long>>()
+
+    override suspend fun confirm(outgoingId: Long, incomingId: Long) {
+        calls.add(outgoingId to incomingId)
+    }
+}
+
 private class TxFakeAccountRepository(initial: List<Account> = emptyList()) : AccountRepository {
     private val accounts = MutableStateFlow(initial)
     override suspend fun upsert(account: Account): Long {
@@ -150,7 +147,16 @@ class TransactionsViewModelTest {
         detectTransfers: FakeDetectTransfersUseCase = FakeDetectTransfersUseCase(),
         accountRepository: TxFakeAccountRepository = TxFakeAccountRepository(),
         sharedFilterStore: SharedFilterStore = SharedFilterStore(),
-    ) = TransactionsViewModel(transactionRepository, categoryRepository, categorize, detectTransfers, accountRepository, sharedFilterStore)
+        confirmTransfer: FakeConfirmTransferUseCase = FakeConfirmTransferUseCase(),
+    ) = TransactionsViewModel(
+        transactionRepository,
+        categoryRepository,
+        categorize,
+        detectTransfers,
+        accountRepository,
+        sharedFilterStore,
+        confirmTransfer,
+    )
 
     @Test
     fun `initial state is the default all-accounts all-time filter with no transactions`() = runTest {
@@ -308,6 +314,76 @@ class TransactionsViewModelTest {
     }
 
     @Test
+    fun `detectTransfersNow surfaces ambiguous candidates in ui state`() = runTest {
+        val candidate = TransferCandidate(
+            outgoing = tx(id = 1L, accountId = 1L, amountCents = -300_00),
+            incoming = tx(id = 2L, accountId = 2L, amountCents = 300_00),
+            dayGap = 0,
+        )
+        val detectTransfers = FakeDetectTransfersUseCase().apply {
+            result = TransferDetectionResult(emptyList(), listOf(candidate))
+        }
+        val viewModel = buildViewModel(detectTransfers = detectTransfers)
+        advanceUntilIdle()
+
+        viewModel.detectTransfersNow()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.ambiguousTransfers).containsExactly(candidate)
+    }
+
+    @Test
+    fun `confirmTransfer links the candidate and removes it from ambiguous transfers`() = runTest {
+        val candidate = TransferCandidate(
+            outgoing = tx(id = 1L, accountId = 1L, amountCents = -300_00),
+            incoming = tx(id = 2L, accountId = 2L, amountCents = 300_00),
+            dayGap = 0,
+        )
+        val otherCandidate = TransferCandidate(
+            outgoing = tx(id = 3L, accountId = 1L, amountCents = -50_00),
+            incoming = tx(id = 4L, accountId = 2L, amountCents = 50_00),
+            dayGap = 1,
+        )
+        val detectTransfers = FakeDetectTransfersUseCase().apply {
+            result = TransferDetectionResult(emptyList(), listOf(candidate, otherCandidate))
+        }
+        val confirmTransfer = FakeConfirmTransferUseCase()
+        val viewModel = buildViewModel(detectTransfers = detectTransfers, confirmTransfer = confirmTransfer)
+        advanceUntilIdle()
+        viewModel.detectTransfersNow()
+        advanceUntilIdle()
+
+        viewModel.confirmTransfer(candidate)
+        advanceUntilIdle()
+
+        assertThat(confirmTransfer.calls).containsExactly(1L to 2L)
+        assertThat(viewModel.uiState.value.ambiguousTransfers).containsExactly(otherCandidate)
+    }
+
+    @Test
+    fun `dismissAmbiguousTransfers clears the list without confirming anything`() = runTest {
+        val candidate = TransferCandidate(
+            outgoing = tx(id = 1L, accountId = 1L, amountCents = -300_00),
+            incoming = tx(id = 2L, accountId = 2L, amountCents = 300_00),
+            dayGap = 0,
+        )
+        val detectTransfers = FakeDetectTransfersUseCase().apply {
+            result = TransferDetectionResult(emptyList(), listOf(candidate))
+        }
+        val confirmTransfer = FakeConfirmTransferUseCase()
+        val viewModel = buildViewModel(detectTransfers = detectTransfers, confirmTransfer = confirmTransfer)
+        advanceUntilIdle()
+        viewModel.detectTransfersNow()
+        advanceUntilIdle()
+
+        viewModel.dismissAmbiguousTransfers()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.ambiguousTransfers).isEmpty()
+        assertThat(confirmTransfer.calls).isEmpty()
+    }
+
+    @Test
     fun `transaction list updates reactively after a bulk category change, with no manual refresh`() = runTest {
         val repository = FakeTransactionRepository().apply {
             allNonTransfer = listOf(tx(id = 1L, accountId = 1L))
@@ -428,10 +504,11 @@ class TransactionsViewModelTest {
         viewModel.applyCategoryToSelected(1L, includeSimilar = true)
         advanceUntilIdle()
 
-        // id 2: same amount + same merchant (different account) -> similar. id 3: same amount +
-        // same account (different merchant) -> similar. id 4: same merchant but different amount -> not similar.
+        // id 2: same amount + same merchant (different account) -> similar. id 3: same amount but
+        // different merchant (same account) -> no longer similar. id 4: same merchant but different
+        // amount -> not similar.
         val call = repository.bulkCategorizeCalls.single()
-        assertThat(call.first.toSet()).containsExactly(1L, 2L, 3L)
+        assertThat(call.first.toSet()).containsExactly(1L, 2L)
         assertThat(call.second).isEqualTo(1L)
         assertThat(viewModel.uiState.value.selectionMode).isFalse()
     }
